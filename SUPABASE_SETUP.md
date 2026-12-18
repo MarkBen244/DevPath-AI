@@ -1,18 +1,97 @@
 # Enable accounts and cloud sync
 
-The app runs in local preview mode until a Supabase project is configured.
+The app runs in local preview mode until a Supabase project is configured. If Supabase is not configured or its client library cannot load, the app keeps working with device-local storage.
+
+## 1. Browser configuration
 
 1. Create a Supabase project and copy its project URL and **publishable key** (older projects may call this the anon key).
 2. Put those values in `supabase-config.js`. That file is loaded by the browser, so use only the publishable/anon key. Never put a service-role or secret key there.
-3. Run `supabase-schema.sql` in the project’s SQL Editor. It creates the learner state table and row-level security policies so an authenticated user can only read or write their own row.
-4. In Supabase Auth settings, configure email confirmation and add the local development URL to the allowed redirect URLs.
-5. Serve this folder from a local web server rather than opening `index.html` as a `file://` URL. Then create an account, confirm the email if required, and sign in.
-6. To enable the conversational advisor:
-   - Run the SQL file first so the monthly quota function exists.
-   - Install/use the Supabase CLI, sign in, and link this folder to the project. The repository includes `supabase/config.toml`; it disables gateway JWT verification for this function because newer publishable keys are not JWTs. The function validates the user's bearer token itself through Supabase Auth.
-   - In the Supabase Dashboard, open **Edge Functions → Secrets** and add `OPENAI_API_KEY`, `OPENAI_MODEL`, and `APP_ORIGIN`. `APP_ORIGIN` must exactly match the page origin, including scheme and port, for example `http://127.0.0.1:5500` while using that local server. Supabase injects project URL and API key variables into the function runtime.
-   - Deploy the function with `supabase functions deploy roadmap-advisor --use-api` (or `npx supabase@latest functions deploy roadmap-advisor --use-api`).
 
-The browser client uses Supabase Auth and the Data API. Access is enforced by Postgres row-level security, not by hiding rows in the UI. On the first login to an account with no saved row, the app asks whether to import any existing browser-local progress or start clean. Keep the Supabase Data API limited to the tables you intend to expose. A publishable key is expected in a browser; a secret/service-role key is never safe there.
+## 2. Database (migrations)
 
-The model API is usage-billed by its provider. The function keeps the model key server-side, requires an authenticated user, sends only role/skill/project status context (not project URLs or email), limits input length, restricts the allowed web origin, and enforces the monthly request quota. If Supabase is not configured or its client library cannot load, the app continues to use the existing device-local preview mode.
+The schema lives in `supabase/migrations/` and is applied with the Supabase CLI (no install needed, `npx` downloads it):
+
+```sh
+npx supabase@latest login
+npx supabase@latest link --project-ref <your-project-ref>   # the ref is the subdomain of your project URL
+npx supabase@latest db push                                  # or: npm run db:push
+```
+
+- `20261218000000_initial_schema.sql` is the original `supabase-schema.sql`. It is idempotent, so it is safe even if you already ran that file by hand in the SQL Editor.
+- `20261218000100_sync_limits_deletion_rate_limits.sql` adds:
+  - a server-managed `version` column and `updated_at` trigger, used for conflict-safe sync between devices;
+  - size and shape limits on the `profile` (16 KiB) and `progress` (512 KiB) JSON columns;
+  - a policy letting users delete their own saved state;
+  - a per-minute advisor rate limit, and a refund function so failed advisor calls don't use up the monthly allowance.
+
+No CLI? You can paste both files, in order, into the SQL Editor instead.
+
+Access is enforced by Postgres row-level security, not by hiding rows in the UI. Keep the Supabase Data API limited to the tables you intend to expose.
+
+## 3. Auth settings
+
+In **Authentication → URL Configuration**:
+
+- Set the **Site URL** to where the app is served.
+- Add every origin you use to **Redirect URLs**, for example `http://127.0.0.1:5500` (local, `npm start`) and your production URL. Sign-up confirmation emails link back to the page the user signed up from.
+
+Configure email confirmation as you prefer. If it is on, new users confirm by email and are signed in automatically when they open the link.
+
+## 4. Edge Functions
+
+There are two functions. Both check the caller's session with Supabase Auth themselves; `supabase/config.toml` turns off gateway JWT verification because newer publishable keys are not JWTs. Shared code is in `supabase/functions/_shared/`.
+
+| Function | Purpose |
+| --- | --- |
+| `roadmap-advisor` | Conversational advisor. Keeps the model key server-side, sends only role/skill/project status (no links or email), 25 requests per month and 5 per minute per user. |
+| `delete-account` | Permanently deletes the signed-in user. Their `learner_state` and `advisor_usage` rows are removed by cascade. |
+
+In the Dashboard, open **Edge Functions → Secrets** and add:
+
+- `OPENAI_API_KEY` and `OPENAI_MODEL` (advisor only).
+- `APP_ORIGIN`: the exact page origin, including scheme and port. You can list several, separated by commas, e.g. `http://127.0.0.1:5500,https://devpath.example.com`.
+
+Supabase injects the project URL and API keys into the function runtime.
+
+Deploy:
+
+```sh
+npm run functions:deploy
+# same as:
+npx supabase@latest functions deploy roadmap-advisor --use-api
+npx supabase@latest functions deploy delete-account --use-api
+```
+
+Type-check them locally with `npm run check:functions`.
+
+## 5. Run locally
+
+Serve the folder over HTTP (ES modules don't load from `file://` URLs):
+
+```sh
+npm start        # http://127.0.0.1:5500
+npm test         # unit tests for progress, merge and job-matching logic
+```
+
+Then create an account, confirm the email if required, and sign in. On the first sign-in to an account with no saved data, the app asks whether to import this browser's progress or start clean.
+
+## How sync works
+
+- Edits are saved locally immediately and uploaded about a second later (debounced), not on every page view.
+- Each upload only succeeds if the row's `version` matches the version this device last saw. If another device wrote first, the app downloads its copy, merges record by record (the newest edit of each skill or project wins; a reset on any device clears older records), and retries.
+- Pending edits are also sent when the tab is hidden or the connection comes back. Signing out warns you if something hasn't synced yet.
+
+## Updating supabase-js
+
+`index.html` pins an exact supabase-js version with a Subresource Integrity hash. To upgrade:
+
+```sh
+V=$(npm view @supabase/supabase-js version)
+curl -sL "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@$V/dist/umd/supabase.js" | openssl dgst -sha384 -binary | openssl base64 -A
+```
+
+Put the new version in the script URL and `sha384-<output>` in its `integrity` attribute.
+
+## Costs and privacy
+
+The model API is usage-billed by its provider. The advisor function keeps the model key server-side, requires an authenticated user, limits input length, restricts the allowed web origin, and enforces monthly and per-minute quotas. A publishable key is expected in a browser; a secret/service-role key is never safe there.

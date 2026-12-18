@@ -1,4 +1,4 @@
--- Run this in the Supabase SQL Editor to enable per-user progress sync.
+-- Initial schema (originally supabase-schema.sql). Idempotent: safe to run on a project where it was already applied by hand.
 create table if not exists public.learner_state (
   user_id uuid primary key references auth.users(id) on delete cascade,
   profile jsonb not null default '{}'::jsonb,

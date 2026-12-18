@@ -1,6 +1,9 @@
 project_id = "devpath-ai"
 
+# Both functions validate the user's session with Supabase Auth themselves.
+# Gateway JWT verification is off because newer publishable keys are not JWTs.
 [functions.roadmap-advisor]
-# The function validates the user's session with Supabase Auth itself.
-# Required for projects using newer publishable keys with user JWTs.
+verify_jwt = false
+
+[functions.delete-account]
 verify_jwt = false

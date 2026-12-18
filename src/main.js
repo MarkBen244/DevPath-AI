@@ -1,0 +1,482 @@
+// Entry point: routing, rendering, event handling and auth wiring.
+import { technologies } from './data.js';
+import { safeHttpUrl } from './lib/html.js';
+import { matchJobSkills } from './lib/jobs.js';
+import { emptyProgress } from './lib/progress.js';
+import { state } from './state.js';
+import * as store from './store.js';
+import { cloud, configureSync, createAccountState, displayName, endSession, flush, startSession } from './sync.js';
+import { closeModal, isModalOpen, openModal, toast } from './ui.js';
+import { careerPage, careersPage, readinessPage } from './views/careers.js';
+import { authCallback, landing } from './views/landing.js';
+import { syncLabel } from './views/layout.js';
+import { dashboard, roadmap, technologiesPage, technologyPage } from './views/learning.js';
+import { authDialog, deleteAccountDialog, importDialog } from './views/modals.js';
+import { progressPage } from './views/progress.js';
+import { innovationPage, projectPage, projectsPage } from './views/projects.js';
+import { advisorContext, advisorPage, jobAnalysisPage } from './views/tools.js';
+
+const app = document.getElementById('app');
+
+/* ---------- Routing ---------- */
+
+const APP_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation'];
+
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+/** Supabase email links come back as #access_token=… or #error=…, which must not be read as app routes. */
+const authHashParams = () => {
+  const raw = location.hash.slice(1);
+  return /(^|&)(access_token|error|error_description)=/.test(raw) ? new URLSearchParams(raw) : null;
+};
+
+function applyRoute() {
+  const raw = location.hash.slice(1);
+  Object.assign(state, { tech: null, project: null, career: null });
+  if (authHashParams()) state.page = 'auth-callback';
+  else if (raw.startsWith('tech/')) Object.assign(state, { page: 'tech', tech: safeDecode(raw.slice(5)) });
+  else if (raw.startsWith('project/')) Object.assign(state, { page: 'project', project: safeDecode(raw.slice(8)) });
+  else if (raw.startsWith('career/')) Object.assign(state, { page: 'career', career: safeDecode(raw.slice(7)) });
+  else state.page = APP_PAGES.includes(raw) ? raw : 'home';
+}
+
+/** Opening a technology page records it as explored, once. This is an action on navigation, not a side effect of rendering. */
+function markExplored() {
+  if (state.page !== 'tech' || !technologies.some((tech) => tech.name === state.tech)) return;
+  if (store.getProgress().skills[state.tech]) return;
+  store.updateProgress((progress) => {
+    progress.skills[state.tech] = { status: 'exploring', evidence: '', notes: '' };
+  });
+}
+
+function handleAuthCallbackHash() {
+  const params = authHashParams();
+  if (!params) return;
+  const error = params.get('error_description') || params.get('error');
+  if (error || !cloud) {
+    toast(error ? `Sign-in link problem: ${error.replace(/\+/g, ' ')}` : 'Sign-in is not configured');
+    history.replaceState(null, '', `${location.pathname}#home`);
+    applyRoute();
+  }
+}
+
+/* ---------- Rendering ---------- */
+
+function view() {
+  const hasProfile = Boolean(store.getProfile() || state.user);
+  switch (state.page) {
+    case 'auth-callback': return authCallback();
+    case 'home': return hasProfile ? dashboard() : landing();
+    case 'dashboard': return dashboard();
+    case 'roadmap': return roadmap();
+    case 'technologies': return technologiesPage();
+    case 'tech': return technologyPage(state.tech);
+    case 'careers': return careersPage();
+    case 'career': return careerPage(state.career);
+    case 'projects': return projectsPage();
+    case 'project': return projectPage(state.project);
+    case 'progress': return progressPage();
+    case 'readiness': return readinessPage();
+    case 'advisor': return advisorPage();
+    case 'job-analysis': return jobAnalysisPage();
+    case 'innovation': return innovationPage();
+    default: return dashboard();
+  }
+}
+
+/** A selector that finds the "same" control after a re-render, so focus is not lost. */
+function focusSelector(element) {
+  if (!element || element === document.body || !app.contains(element)) return null;
+  if (element.dataset.focusKey) return `[data-focus-key="${CSS.escape(element.dataset.focusKey)}"]`;
+  if (element.id) return `#${CSS.escape(element.id)}`;
+  const form = element.closest('form[data-form]');
+  if (form && element.name) return `form[data-form="${CSS.escape(form.dataset.form)}"] [name="${CSS.escape(element.name)}"]`;
+  if (form && element.type === 'submit') return `form[data-form="${CSS.escape(form.dataset.form)}"] [type="submit"]`;
+  const href = element.getAttribute('href');
+  if (href) return `a[href="${CSS.escape(href)}"]`;
+  if (element.dataset.action) return `[data-action="${CSS.escape(element.dataset.action)}"]`;
+  return null;
+}
+
+let lastRouteKey = null;
+
+function render() {
+  applyRoute();
+  const routeKey = `${state.page}|${location.hash}`;
+  const sameRoute = routeKey === lastRouteKey;
+  const scrollY = window.scrollY;
+  const focus = sameRoute ? focusSelector(document.activeElement) : null;
+  app.innerHTML = view();
+  const crumb = app.querySelector('.breadcrumbs [aria-current]');
+  document.title = crumb ? `${crumb.textContent} · DevPath` : 'DevPath — build your engineering path';
+  if (sameRoute) {
+    window.scrollTo(0, scrollY);
+    if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
+  } else if (lastRouteKey !== null) {
+    window.scrollTo(0, 0);
+    const heading = app.querySelector('main h1');
+    if (heading && !isModalOpen()) {
+      heading.setAttribute('tabindex', '-1');
+      heading.focus({ preventScroll: true });
+    }
+  }
+  lastRouteKey = routeKey;
+}
+
+/** Re-render for changes that did not come from this tab, without wiping what the user is typing. */
+function renderIfIdle() {
+  const active = document.activeElement;
+  if (active && app.contains(active) && active.matches('input, textarea, select')) return;
+  if (isModalOpen()) return;
+  render();
+}
+
+function updateSyncLabel() {
+  const label = document.getElementById('sync-status');
+  if (!label) return;
+  label.textContent = syncLabel();
+  label.className = `sync-${state.syncStatus}`;
+}
+
+/* ---------- Supabase helpers ---------- */
+
+/** Call an Edge Function and surface the function's own error message (e.g. the monthly limit). */
+async function invokeFunction(name, body) {
+  const { data, error } = await cloud.functions.invoke(name, { body });
+  if (error) {
+    let message = '';
+    try {
+      message = (await error.context?.json())?.error || '';
+    } catch {
+      // The response had no JSON body.
+    }
+    throw new Error(message || 'The service is unavailable. Try again later.');
+  }
+  if (data?.error) throw new Error(data.error);
+  return data || {};
+}
+
+let pendingImport = null;
+
+async function handleAuthEvent(event, session) {
+  const user = session?.user || null;
+  if (!user) {
+    const wasSignedIn = Boolean(state.user);
+    state.user = null;
+    state.authPending = false;
+    if (wasSignedIn || event === 'SIGNED_OUT') {
+      endSession();
+      Object.assign(state, { syncStatus: 'idle', advisorAnswer: '', advisorQuestion: '' });
+      closeModal({ restoreFocus: false });
+      if (location.hash && location.hash !== '#home') history.replaceState(null, '', `${location.pathname}#home`);
+    }
+    if (state.page === 'auth-callback') {
+      toast('That sign-in link is invalid or has expired. Please sign in again.');
+      history.replaceState(null, '', `${location.pathname}#home`);
+    }
+    render();
+    return;
+  }
+  if (state.user?.id === user.id) {
+    state.user = user; // token refresh or profile update
+    return;
+  }
+  state.user = user;
+  state.authPending = true;
+  render();
+  const result = await startSession(user);
+  if (state.user?.id !== user.id) return;
+  state.authPending = false;
+  if (result.status === 'needs-import') {
+    pendingImport = result;
+    openModal(importDialog(user.email, result.profile, result.progress), { dismissible: false });
+  } else if (result.status === 'error') {
+    toast('Could not load your cloud progress. Showing this device’s copy for now.');
+  }
+  if (['home', 'auth-callback'].includes(state.page)) history.replaceState(null, '', `${location.pathname}#dashboard`);
+  render();
+}
+
+async function finishImport(useLocal) {
+  const pending = pendingImport;
+  if (!pending || !state.user) return;
+  document.querySelectorAll('.import-actions button').forEach((button) => (button.disabled = true));
+  const profile = useLocal ? pending.profile : { name: displayName(state.user) };
+  const progress = useLocal ? pending.progress : emptyProgress();
+  const synced = await createAccountState(profile, progress);
+  pendingImport = null;
+  closeModal({ restoreFocus: false });
+  render();
+  if (!synced) toast('Saved on this device. Cloud sync will retry shortly.');
+  else toast(useLocal ? 'Local progress imported and synced' : 'Clean account is ready');
+}
+
+async function signOut() {
+  if (!cloud) return;
+  const synced = await flush();
+  if (!synced && store.readSyncMeta().dirty && !confirm('Some changes have not reached the cloud yet and will be lost if you sign out now. Sign out anyway?')) return;
+  const { error } = await cloud.auth.signOut();
+  if (error) await cloud.auth.signOut({ scope: 'local' });
+}
+
+/* ---------- Events ---------- */
+
+function openAuth(mode) {
+  state.authMode = mode;
+  openModal(authDialog(mode));
+}
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+document.addEventListener('click', (event) => {
+  const element = event.target.closest('button, a');
+  if (!element) return;
+  if (element.dataset.authMode) {
+    openAuth(element.dataset.authMode);
+    return;
+  }
+  const { action } = element.dataset;
+  switch (action) {
+    case 'auth':
+      openAuth(element.dataset.mode || 'sign_up');
+      break;
+    case 'close':
+      closeModal();
+      break;
+    case 'scroll-to':
+      document.getElementById(element.dataset.target)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
+      break;
+    case 'skip':
+      document.getElementById('main')?.focus();
+      break;
+    case 'menu': {
+      const open = document.getElementById('sidebar')?.classList.toggle('open');
+      element.setAttribute('aria-expanded', String(Boolean(open)));
+      break;
+    }
+    case 'signout':
+      signOut();
+      break;
+    case 'set-career':
+      store.updateProfile((profile) => ({ ...profile, targetCareer: element.dataset.targetCareer }));
+      render();
+      toast('Target career saved');
+      break;
+    case 'save-idea':
+    case 'remove-idea': {
+      const id = element.dataset.idea;
+      store.updateProgress((progress) => {
+        progress.savedIdeas = action === 'save-idea' ? [...new Set([...progress.savedIdeas, id])] : progress.savedIdeas.filter((item) => item !== id);
+      });
+      render();
+      break;
+    }
+    case 'reset': {
+      const where = state.user ? 'on every device signed in to this account' : 'in this browser';
+      if (!confirm(`Clear all learning progress, project records, saved ideas and job analyses ${where}?`)) break;
+      store.updateProgress(() => ({ ...emptyProgress(), resetAt: Date.now() }));
+      render();
+      toast('Progress cleared');
+      break;
+    }
+    case 'delete-account':
+      if (state.user) openModal(deleteAccountDialog(state.user.email));
+      break;
+    case 'import-local':
+      finishImport(true);
+      break;
+    case 'fresh-account':
+      finishImport(false);
+      break;
+    default:
+      break;
+  }
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.matches('[data-change="career"]')) {
+    const targetCareer = event.target.value;
+    store.updateProfile((profile) => ({ ...profile, targetCareer }));
+    render();
+  }
+});
+
+const showFormError = (id, message) => {
+  const box = document.getElementById(id);
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = !message;
+};
+
+async function submitAuth(form) {
+  const data = new FormData(form);
+  const name = String(data.get('name') || '').trim() || 'Learner';
+  if (!cloud) {
+    store.updateProfile((profile) => ({ ...profile, name }));
+    closeModal({ restoreFocus: false });
+    history.replaceState(null, '', `${location.pathname}#dashboard`);
+    render();
+    toast(`Your learning space is ready, ${name.split(' ')[0]}`);
+    return;
+  }
+  const email = String(data.get('email') || '').trim();
+  const password = String(data.get('password') || '');
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  showFormError('auth-error', '');
+  try {
+    if (state.authMode === 'sign_in') {
+      const { error } = await cloud.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      closeModal({ restoreFocus: false });
+      toast('Signed in. Loading your progress…');
+    } else {
+      const { data: result, error } = await cloud.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name }, emailRedirectTo: `${location.origin}${location.pathname}` },
+      });
+      if (error) throw error;
+      closeModal({ restoreFocus: false });
+      toast(result.session ? 'Account created' : 'Check your email to confirm the account, then sign in');
+    }
+  } catch (error) {
+    showFormError('auth-error', error.message || 'Could not reach the sign-in service. Try again.');
+    submit.disabled = false;
+  }
+}
+
+/** Accept an empty value or a full http(s) URL. Returns null when invalid. */
+function linkField(data, name) {
+  const value = String(data.get(name) || '').trim();
+  if (!value) return '';
+  return safeHttpUrl(value) || null;
+}
+
+function submitSkill(form) {
+  const data = new FormData(form);
+  const evidence = linkField(data, 'evidence');
+  if (evidence === null) return toast('Evidence must be a full https:// link');
+  const name = form.dataset.name;
+  store.updateProgress((progress) => {
+    progress.skills[name] = { status: String(data.get('status')), evidence, notes: String(data.get('notes') || '').trim().slice(0, 2000) };
+  });
+  render();
+  toast(state.user ? 'Skill progress saved and syncing' : 'Skill progress saved in this browser');
+}
+
+function submitProject(form) {
+  const data = new FormData(form);
+  const repository = linkField(data, 'repository');
+  const deployment = linkField(data, 'deployment');
+  if (repository === null || deployment === null) return toast('Links must be full https:// addresses');
+  const id = form.dataset.projectId;
+  store.updateProgress((progress) => {
+    progress.projects[id] = { status: String(data.get('status')), repository, deployment, reflection: String(data.get('reflection') || '').trim().slice(0, 2000) };
+  });
+  render();
+  toast(state.user ? 'Project record saved and syncing' : 'Project record saved in this browser');
+}
+
+function submitJob(form) {
+  const data = new FormData(form);
+  const analysis = {
+    title: String(data.get('title') || 'Role description').trim().slice(0, 120),
+    source: safeHttpUrl(String(data.get('source') || '')),
+    retrieved: String(data.get('retrieved') || '').slice(0, 10),
+    skills: matchJobSkills(String(data.get('description') || ''), technologies),
+  };
+  store.updateProgress((progress) => {
+    progress.jobAnalyses = [analysis, ...progress.jobAnalyses].slice(0, 5);
+  });
+  render();
+  toast('Role requirements mapped. Verify the original posting.');
+}
+
+async function submitAdvisor(form) {
+  if (!cloud || !state.user) return toast('Sign in to use the AI advisor');
+  const message = String(new FormData(form).get('message') || '').trim();
+  Object.assign(state, { advisorQuestion: message, advisorLoading: true, advisorAnswer: '' });
+  render();
+  try {
+    const data = await invokeFunction('roadmap-advisor', { message, context: advisorContext() });
+    state.advisorAnswer = data.answer || 'The advisor returned no text.';
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    state.advisorLoading = false;
+    render();
+  }
+}
+
+async function submitDelete(form) {
+  if (new FormData(form).get('confirm') !== 'DELETE' || !state.user) return;
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  showFormError('delete-error', '');
+  try {
+    await invokeFunction('delete-account', { confirm: 'DELETE' });
+  } catch (error) {
+    showFormError('delete-error', error.message);
+    submit.disabled = false;
+    return;
+  }
+  closeModal({ restoreFocus: false });
+  await cloud.auth.signOut({ scope: 'local' });
+  toast('Your account and saved data were deleted');
+}
+
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  const handlers = {
+    'auth-form': submitAuth,
+    'delete-form': submitDelete,
+  };
+  const formHandlers = { skill: submitSkill, project: submitProject, job: submitJob, advisor: submitAdvisor };
+  const handler = handlers[form.id] || formHandlers[form.dataset.form];
+  if (!handler) return;
+  event.preventDefault();
+  handler(form);
+});
+
+window.addEventListener('hashchange', () => {
+  handleAuthCallbackHash();
+  applyRoute();
+  markExplored();
+  render();
+});
+
+/* ---------- Boot ---------- */
+
+configureSync({
+  onStatus(status) {
+    state.syncStatus = status;
+    updateSyncLabel();
+  },
+  onMerged() {
+    toast('Merged changes from another device');
+  },
+});
+
+store.onChange((source) => {
+  if (source !== 'local') renderIfIdle();
+});
+
+handleAuthCallbackHash();
+applyRoute();
+markExplored();
+render();
+
+if (cloud) {
+  state.authPending = true;
+  // Supabase recommends not awaiting other Supabase calls inside this callback, so defer the work.
+  cloud.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => handleAuthEvent(event, session), 0);
+  });
+}

@@ -1,4 +1,4 @@
-window.DEVPATH_DATA = (() => {
+const DEVPATH_DATA = (() => {
   const stages = [
     {name:'Technical foundations',items:['Computer systems','Linux','Command line','Git & GitHub','Networking']},
     {name:'Programming & automation',items:['Python','Bash','APIs','Automation']},
@@ -19,6 +19,11 @@ window.DEVPATH_DATA = (() => {
     'Bash': ['Compose small commands into repeatable work','Bash is a command interpreter and scripting language common on Linux systems. It can connect existing programs into a useful automation workflow.','Bash is close to the system, which makes it handy for setup scripts and simple operational tasks. Good scripts check their inputs and surface failures clearly.',['Variables and arguments','Conditionals and loops','Exit codes and safe scripts'],'Command line, Linux'],
     'APIs': ['A contract between software systems','An API defines how one program can request data or actions from another. HTTP APIs commonly exchange structured JSON and use status codes to communicate results.','Infrastructure tools and applications connect through APIs. Understanding requests and responses helps you automate services and diagnose integrations.',['HTTP methods and status codes','JSON request and response bodies','Authentication and error handling'],'Python, Networking'],
     'Automation': ['Turn repeatable steps into reliable workflows','Automation uses code or tools to perform work consistently without repeating each manual action. Good automation is observable, safe to run again and clear when it fails.','Infrastructure and delivery depend on repeatable changes. Automation reduces variation and gives teams time for higher-value work.',['Identify repeatable tasks','Handle errors and retries','Make scripts safe to repeat'],'Python, Bash'],
+    'HTML & CSS': ['The structure and style of the web','HTML describes the meaning and structure of a page; CSS controls its layout and appearance. Together they are what a browser turns into the interface people use.','Even infrastructure-focused engineers deploy, debug and monitor web applications. Knowing how a page is built makes it easier to reason about what a service actually delivers.',['Semantic HTML and accessibility basics','The box model, flexbox and grid','Responsive layouts and browser developer tools'],'Computer systems'],
+    'JavaScript': ['The language of the browser','JavaScript runs in every browser and, through Node.js, on servers and in tooling. It handles interactivity, data fetching and much of modern build and automation tooling.','Many pipelines, serverless functions and internal tools are written in JavaScript or TypeScript. Reading it confidently helps you work with the applications you deploy.',['Values, functions and modules','Asynchronous code with promises and async/await','Fetching data and handling errors'],'HTML & CSS, Command line'],
+    'Backend development': ['The server side of an application','Backend code receives requests, applies business rules, talks to databases and other services, and returns responses. It is where most application state and security decisions live.','Operating a service well means understanding how it handles requests, configuration, secrets and failure. Backend knowledge turns logs and metrics into something you can interpret.',['Request handling and routing','Configuration, secrets and environment variables','Logging, errors and graceful shutdown'],'JavaScript, Python, Databases'],
+    'REST APIs': ['Resource-oriented web interfaces','A REST API exposes resources over HTTP using standard methods, status codes and representations such as JSON. Clear conventions make APIs predictable for the clients that depend on them.','Cloud platforms, CI systems and internal services are usually controlled through REST APIs. Designing, calling and troubleshooting them is a daily engineering task.',['HTTP methods, status codes and headers','Authentication and pagination','Versioning and error responses'],'APIs, Networking'],
+    'Databases': ['Storing and querying data reliably','Databases store application data and keep it consistent as many users read and write at once. Relational databases use SQL; other stores trade structure for scale or flexibility.','Most production incidents and migrations touch data. Understanding schemas, queries, backups and access control helps you run data safely.',['Tables, keys and relationships','Writing and indexing SQL queries','Backups, migrations and access control'],'Computer systems'],
     'CI/CD': ['A reliable route from change to release','Continuous integration checks code changes automatically. Continuous delivery prepares validated changes for release through a repeatable pipeline.','Automated pipelines give teams fast feedback and reduce risky manual release steps. They connect source control, tests and deployment.',['Pipeline stages and triggers','Automated quality checks','Artifacts and deployments'],'Git & GitHub, Testing'],
     'GitHub Actions': ['Automate work beside your repository','GitHub Actions runs workflows in response to repository events. Workflow files describe jobs and steps, which can test, build and deliver an application.','It is a practical way to learn CI/CD and automate everyday repository tasks. Workflows should use permissions carefully and keep secrets protected.',['Create a workflow YAML file','Run checks on pull requests','Use variables and secrets safely'],'Git & GitHub, CI/CD'],
     'Testing': ['Check behavior before changes reach users','Tests encode expected behavior so that changes can be checked consistently. Unit, integration and end-to-end tests cover different boundaries of a system.','Automated tests give delivery pipelines useful evidence and help teams change systems with confidence.',['Write clear assertions','Choose the right test level','Read failures and improve coverage'],'Git & GitHub, CI/CD'],
@@ -102,3 +107,17 @@ window.DEVPATH_DATA = (() => {
   });
   return { stages, info, technologies, careers, projects, innovationIdeas };
 })();
+
+// Job boards shown on the job-analysis page. Edit freely: `region` is shown as a label.
+const jobBoards = [
+  {label:'LinkedIn Jobs',url:'https://www.linkedin.com/jobs/',region:'Global'},
+  {label:'Indeed',url:'https://www.indeed.com/',region:'Global'},
+  {label:'Wellfound',url:'https://wellfound.com/jobs',region:'Startups'},
+  {label:'We Work Remotely',url:'https://weworkremotely.com/',region:'Remote'},
+  {label:'EURES',url:'https://eures.europa.eu/',region:'EU'},
+  {label:'Profession.hu',url:'https://www.profession.hu/',region:'Hungary'},
+  {label:'No Fluff Jobs',url:'https://nofluffjobs.com/hu',region:'Hungary'}
+];
+
+export const { stages, technologies, careers, projects, innovationIdeas } = DEVPATH_DATA;
+export { jobBoards };
