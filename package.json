@@ -7,7 +7,7 @@
     "start": "node scripts/serve.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "check:functions": "npx --yes deno check --no-lock --node-modules-dir=none supabase/functions/roadmap-advisor/index.ts supabase/functions/delete-account/index.ts",
-    "db:push": "npx --yes supabase@latest db push",
+    "db:push": "npx --yes supabase@latest db push --remote",
     "functions:deploy": "npx --yes supabase@latest functions deploy roadmap-advisor --use-api && npx --yes supabase@latest functions deploy delete-account --use-api"
   },
   "engines": {

@@ -14,7 +14,7 @@ The schema lives in `supabase/migrations/` and is applied with the Supabase CLI 
 ```sh
 npx supabase@latest login
 npx supabase@latest link --project-ref <your-project-ref>   # the ref is the subdomain of your project URL
-npx supabase@latest db push                                  # or: npm run db:push
+npx supabase@latest db push --remote                         # or: npm run db:push
 ```
 
 - `20261218000000_initial_schema.sql` is the original `supabase-schema.sql`. It is idempotent, so it is safe even if you already ran that file by hand in the SQL Editor.
