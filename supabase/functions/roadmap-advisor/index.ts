@@ -1,6 +1,8 @@
-// Conversational roadmap advisor. Keeps the model key server-side, requires a signed-in user,
-// sends only role/skill/project status context, and enforces monthly and per-minute limits.
+// Conversational roadmap advisor. Works with any OpenAI-compatible provider (see _shared/llm.ts).
+// Keeps the model key server-side, requires a signed-in user, sends only role/skill/project status
+// context, and enforces monthly and per-minute limits.
 import { authenticate, checkRequest, json, readJson } from "../_shared/http.ts";
+import { chat, readLlmConfig } from "../_shared/llm.ts";
 
 const MONTHLY_LIMIT = 25;
 const PER_MINUTE_LIMIT = 5;
@@ -36,31 +38,16 @@ function sanitizeContext(raw: unknown) {
   };
 }
 
-async function askModel(apiKey: string, model: string, input: string): Promise<string> {
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ model, max_output_tokens: 650, instructions: INSTRUCTIONS, input }),
-  });
-  if (!response.ok) return "";
-  const payload = await response.json();
-  return (payload.output || [])
-    .flatMap((item: { content?: Array<{ type?: string; text?: string }> }) => item.content || [])
-    .filter((item: { type?: string }) => item.type === "output_text")
-    .map((item: { text?: string }) => item.text || "")
-    .join("\n")
-    .trim();
-}
-
 Deno.serve(async (request: Request) => {
   const checked = checkRequest(request);
   if (checked instanceof Response) return checked;
   const { origin } = checked;
 
-  const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  const model = Deno.env.get("OPENAI_MODEL");
-  if (!openAiKey || !model) return json({ error: "Advisor service is not configured." }, 503, origin);
+  const llm = readLlmConfig();
+  if ("error" in llm) {
+    console.error(`roadmap-advisor misconfigured: ${llm.error}`);
+    return json({ error: "Advisor service is not configured." }, 503, origin);
+  }
 
   try {
     const body = await readJson(request, origin, MAX_BODY);
@@ -82,18 +69,15 @@ Deno.serve(async (request: Request) => {
     if (quota !== "ok") return json({ error: "Advisor usage controls are not available." }, 503, origin);
 
     const input = `Learner context (user-reported):\n${JSON.stringify(sanitizeContext(body.context))}\n\nLearner question:\n${message}`;
-    let answer = "";
-    try {
-      answer = await askModel(openAiKey, model, input);
-    } catch {
-      answer = "";
-    }
-    if (!answer) {
+    const result = await chat(llm, INSTRUCTIONS, input);
+    if (!result.ok) {
+      // Log only the provider's status and error text, never the learner's question.
+      console.error(`roadmap-advisor model call failed: status=${result.status} reason=${result.reason}`);
       // The request failed after it was counted: give it back so failures don't use up the monthly allowance.
       await auth.admin.rpc("refund_roadmap_advisor_request", { p_user_id: auth.user.id });
       return json({ error: "The advisor could not complete that request, and it was not counted toward your limit. Try again later." }, 502, origin);
     }
-    return json({ answer }, 200, origin);
+    return json({ answer: result.text }, 200, origin);
   } catch {
     return json({ error: "The advisor is temporarily unavailable." }, 502, origin);
   }

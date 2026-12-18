@@ -43,15 +43,41 @@ There are two functions. Both check the caller's session with Supabase Auth them
 
 | Function | Purpose |
 | --- | --- |
-| `roadmap-advisor` | Conversational advisor. Keeps the model key server-side, sends only role/skill/project status (no links or email), 25 requests per month and 5 per minute per user. |
+| `roadmap-advisor` | Conversational advisor using any OpenAI-compatible model provider. Keeps the model key server-side, sends only role/skill/project status (no links or email), 25 requests per month and 5 per minute per user. |
 | `delete-account` | Permanently deletes the signed-in user. Their `learner_state` and `advisor_usage` rows are removed by cascade. |
 
 In the Dashboard, open **Edge Functions → Secrets** and add:
 
-- `OPENAI_API_KEY` and `OPENAI_MODEL` (advisor only).
 - `APP_ORIGIN`: the exact page origin, including scheme and port. You can list several, separated by commas, e.g. `http://127.0.0.1:5500,https://devpath.example.com`.
 
 Supabase injects the project URL and API keys into the function runtime.
+
+### Choosing the advisor's model provider
+
+The advisor talks to any provider with an OpenAI-compatible chat-completions API. Set these secrets (no redeploy needed after changing them):
+
+| Secret | Meaning |
+| --- | --- |
+| `LLM_BASE_URL` | API base URL. Defaults to `https://api.openai.com/v1`. Must be `https`. |
+| `LLM_API_KEY` | The provider's API key. Optional only for a self-hosted endpoint that doesn't need one. |
+| `LLM_MODEL` | Model name as the provider spells it. |
+| `LLM_TIMEOUT_MS` | Optional. Default 30000, maximum 120000. Raise it for slow self-hosted models. |
+
+Examples:
+
+| Provider | `LLM_BASE_URL` | `LLM_API_KEY` | `LLM_MODEL` (example) |
+| --- | --- | --- | --- |
+| OpenAI | *(leave unset)* | key from platform.openai.com | `gpt-4.1-mini` |
+| Ollama Cloud | `https://ollama.com/v1` | key from ollama.com/settings/keys | a cloud model, e.g. `gpt-oss:120b` |
+| Groq | `https://api.groq.com/openai/v1` | key from console.groq.com | `llama-3.3-70b-versatile` |
+| OpenRouter | `https://openrouter.ai/api/v1` | key from openrouter.ai | `meta-llama/llama-3.3-70b-instruct` |
+| Your own Ollama | `https://<your-public-https-host>/v1` | whatever your proxy checks | `llama3.2` |
+
+Model names change often; check the provider's model list. Older `OPENAI_API_KEY` / `OPENAI_MODEL` secrets still work as fallbacks.
+
+An Ollama running on your own PC (`http://localhost:11434`) can't be reached by Supabase's servers. To use it you must publish it over HTTPS (for example with Cloudflare Tunnel) and protect it so only your function can call it, and the PC must stay on. A hosted provider is simpler.
+
+If the advisor fails, **Edge Functions → roadmap-advisor → Logs** shows the provider's status code and error message (never the learner's question). Failed calls don't count toward a user's monthly limit.
 
 Deploy:
 
@@ -62,7 +88,7 @@ npx supabase@latest functions deploy roadmap-advisor --use-api
 npx supabase@latest functions deploy delete-account --use-api
 ```
 
-Type-check them locally with `npm run check:functions`.
+Type-check them locally with `npm run check:functions`, and run their tests with `npm run test:functions` (this includes a live test against a local Ollama when one is running).
 
 ## 5. Run locally
 
@@ -94,4 +120,4 @@ Put the new version in the script URL and `sha384-<output>` in its `integrity` a
 
 ## Costs and privacy
 
-The model API is usage-billed by its provider. The advisor function keeps the model key server-side, requires an authenticated user, limits input length, restricts the allowed web origin, and enforces monthly and per-minute quotas. A publishable key is expected in a browser; a secret/service-role key is never safe there.
+Hosted model APIs are usually usage-billed by their provider. The advisor function keeps the model key server-side, requires an authenticated user, limits input length, restricts the allowed web origin, and enforces monthly and per-minute quotas. A publishable key is expected in a browser; a secret/service-role key is never safe there.

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node scripts/serve.js",
     "test": "node --test \"tests/**/*.test.js\"",
-    "check:functions": "npx --yes deno check --no-lock --node-modules-dir=none supabase/functions/roadmap-advisor/index.ts supabase/functions/delete-account/index.ts",
+    "test:functions": "npx --yes deno test --no-lock --node-modules-dir=none --allow-net --allow-env supabase/functions/_shared/",
+    "check:functions": "npx --yes deno check --no-lock --node-modules-dir=none supabase/functions/roadmap-advisor/index.ts supabase/functions/delete-account/index.ts supabase/functions/_shared/llm_test.ts",
     "db:push": "npx --yes supabase@latest db push --remote",
     "functions:deploy": "npx --yes supabase@latest functions deploy roadmap-advisor --use-api && npx --yes supabase@latest functions deploy delete-account --use-api"
   },

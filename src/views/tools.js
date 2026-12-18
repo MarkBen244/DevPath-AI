@@ -20,7 +20,7 @@ export function advisorPage() {
        <form data-form="advisor"><label class="advisor-question-label">Your question<textarea name="message" rows="3" minlength="2" maxlength="1200" required placeholder="What should I focus on next for this role?">${esc(state.advisorQuestion)}</textarea></label>
        <button class="primary-btn" type="submit" ${state.advisorLoading ? 'disabled aria-busy="true"' : ''}>${state.advisorLoading ? 'Thinking…' : 'Ask advisor <span aria-hidden="true">↗</span>'}</button></form>
        <div aria-live="polite">${state.advisorAnswer ? `<div class="advisor-answer">${esc(state.advisorAnswer)}</div>` : ''}</div>`
-    : `<p class="body-copy">The rules-based recommendations above work now. To enable conversational AI, configure Supabase Auth, deploy the protected roadmap-advisor function, and set its server-side OpenAI secrets. Model usage may incur API charges.</p>
+    : `<p class="body-copy">The rules-based recommendations above work now. To enable conversational AI, configure Supabase Auth, deploy the protected roadmap-advisor function, and give it a model provider (OpenAI, Ollama, Groq, OpenRouter or any OpenAI-compatible API) through server-side secrets. Hosted models may incur API charges.</p>
        ${cloud ? '<button class="outline-btn" data-action="auth" data-mode="sign_in">Sign in to your account</button>' : '<span class="tag">AI SERVICE NOT CONFIGURED</span>'}`;
 
   return frame(`<div class="content">
