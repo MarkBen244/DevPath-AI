@@ -62,6 +62,7 @@ The advisor talks to any provider with an OpenAI-compatible chat-completions API
 | `LLM_API_KEY` | The provider's API key. Optional only for a self-hosted endpoint that doesn't need one. |
 | `LLM_MODEL` | Model name as the provider spells it. |
 | `LLM_TIMEOUT_MS` | Optional. Default 30000, maximum 120000. Raise it for slow self-hosted models. |
+| `LLM_MAX_TOKENS` | Optional. Reply token budget, default 1500. Reasoning models (such as gpt-oss) spend part of it thinking. |
 
 Examples:
 
@@ -69,11 +70,11 @@ Examples:
 | --- | --- | --- | --- |
 | OpenAI | *(leave unset)* | key from platform.openai.com | `gpt-4.1-mini` |
 | Ollama Cloud | `https://ollama.com/v1` | key from ollama.com/settings/keys | a cloud model, e.g. `gpt-oss:120b` |
-| Groq | `https://api.groq.com/openai/v1` | key from console.groq.com | `llama-3.3-70b-versatile` |
-| OpenRouter | `https://openrouter.ai/api/v1` | key from openrouter.ai | `meta-llama/llama-3.3-70b-instruct` |
+| Groq | `https://api.groq.com/openai/v1` | key from console.groq.com | `openai/gpt-oss-120b` |
+| OpenRouter | `https://openrouter.ai/api/v1` | key from openrouter.ai | a model ID from openrouter.ai/models |
 | Your own Ollama | `https://<your-public-https-host>/v1` | whatever your proxy checks | `llama3.2` |
 
-Model names change often; check the provider's model list. Older `OPENAI_API_KEY` / `OPENAI_MODEL` secrets still work as fallbacks.
+Model names change often and providers retire old ones (Groq retired `llama-3.3-70b-versatile` in August 2026); check the provider's model list. Older `OPENAI_API_KEY` / `OPENAI_MODEL` secrets still work as fallbacks.
 
 An Ollama running on your own PC (`http://localhost:11434`) can't be reached by Supabase's servers. To use it you must publish it over HTTPS (for example with Cloudflare Tunnel) and protect it so only your function can call it, and the PC must stay on. A hosted provider is simpler.
 

@@ -6,6 +6,7 @@
 //   LLM_API_KEY     Bearer token. Optional only for self-hosted endpoints that don't need one.
 //   LLM_MODEL       Model name, e.g. gpt-4.1-mini, llama3.2, gpt-oss:120b
 //   LLM_TIMEOUT_MS  Optional request timeout (default 30000, max 120000). Self-hosted models can be slow.
+//   LLM_MAX_TOKENS  Optional reply token budget (default 1500, 200-8000). Reasoning models spend part of it thinking.
 // OPENAI_API_KEY / OPENAI_MODEL are still read as fallbacks so older setups keep working.
 
 export interface LlmConfig {
@@ -13,6 +14,7 @@ export interface LlmConfig {
   apiKey?: string;
   model: string;
   timeoutMs: number;
+  maxTokens: number;
 }
 
 export type LlmResult = { ok: true; text: string } | { ok: false; status: number; reason: string };
@@ -31,6 +33,8 @@ export function readLlmConfig(env: EnvReader = Deno.env): LlmConfig | { error: s
   const model = (env.get("LLM_MODEL") || env.get("OPENAI_MODEL") || "").trim();
   const timeout = Number(env.get("LLM_TIMEOUT_MS"));
   const timeoutMs = Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, 120_000) : 30_000;
+  const tokens = Number(env.get("LLM_MAX_TOKENS"));
+  const maxTokens = Number.isFinite(tokens) && tokens > 0 ? Math.min(Math.max(Math.round(tokens), 200), 8000) : 1500;
 
   if (!model) return { error: "LLM_MODEL is not set" };
   let url: URL;
@@ -42,7 +46,7 @@ export function readLlmConfig(env: EnvReader = Deno.env): LlmConfig | { error: s
   // The API key travels in a header, so never send it over plain HTTP.
   if (url.protocol !== "https:") return { error: "LLM_BASE_URL must use https" };
   if (!apiKey && KEYLESS_HOSTS_REJECTED.has(url.hostname)) return { error: `LLM_API_KEY is required for ${url.hostname}` };
-  return { baseUrl, apiKey, model, timeoutMs };
+  return { baseUrl, apiKey, model, timeoutMs, maxTokens };
 }
 
 /** Pull the reply text out of a chat-completions response, tolerating provider differences. */
@@ -80,7 +84,7 @@ export async function chat(
   config: LlmConfig,
   system: string,
   user: string,
-  { maxTokens = 650, fetchImpl = fetch }: { maxTokens?: number; fetchImpl?: typeof fetch } = {},
+  { maxTokens = config.maxTokens, fetchImpl = fetch }: { maxTokens?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<LlmResult> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
@@ -109,8 +113,11 @@ export async function chat(
       response = await send("max_completion_tokens");
     }
     if (!response.ok) return { ok: false, status: response.status, reason: describeError(await response.text()) };
-    const text = extractText(await response.json());
-    return text ? { ok: true, text } : { ok: false, status: 200, reason: "empty reply" };
+    const payload = await response.json();
+    const text = extractText(payload);
+    if (text) return { ok: true, text };
+    const finish = payload?.choices?.[0]?.finish_reason;
+    return { ok: false, status: 200, reason: finish === "length" ? `empty reply: token budget (${maxTokens}) used up, raise LLM_MAX_TOKENS` : `empty reply (finish_reason=${finish})` };
   } catch (error) {
     const reason = error instanceof DOMException && error.name === "TimeoutError" ? `timed out after ${config.timeoutMs} ms` : String(error).slice(0, 200);
     return { ok: false, status: 0, reason };

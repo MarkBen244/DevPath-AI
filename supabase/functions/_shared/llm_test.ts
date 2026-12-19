@@ -3,7 +3,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { chat, extractText, type LlmConfig, readLlmConfig } from "./llm.ts";
 
 const env = (values: Record<string, string>) => ({ get: (name: string) => values[name] });
-const config: LlmConfig = { baseUrl: "https://llm.example/v1", apiKey: "k", model: "m", timeoutMs: 5000 };
+const config: LlmConfig = { baseUrl: "https://llm.example/v1", apiKey: "k", model: "m", timeoutMs: 5000, maxTokens: 900 };
 
 Deno.test("readLlmConfig defaults to OpenAI and accepts the old OPENAI_* secrets", () => {
   const result = readLlmConfig(env({ OPENAI_API_KEY: "sk-old", OPENAI_MODEL: "gpt-x" }));
@@ -27,10 +27,14 @@ Deno.test("readLlmConfig rejects unsafe or incomplete settings", () => {
   assert(!("error" in readLlmConfig(env({ LLM_MODEL: "m", LLM_BASE_URL: "https://my-ollama.example/v1" }))), "self-hosted may be keyless");
 });
 
-Deno.test("readLlmConfig caps the timeout", () => {
-  const result = readLlmConfig(env({ LLM_MODEL: "m", LLM_API_KEY: "k", LLM_TIMEOUT_MS: "999999" }));
+Deno.test("readLlmConfig caps the timeout and token budget", () => {
+  const result = readLlmConfig(env({ LLM_MODEL: "m", LLM_API_KEY: "k", LLM_TIMEOUT_MS: "999999", LLM_MAX_TOKENS: "50" }));
   assert(!("error" in result));
   assertEquals(result.timeoutMs, 120_000);
+  assertEquals(result.maxTokens, 200);
+  const defaults = readLlmConfig(env({ LLM_MODEL: "m", LLM_API_KEY: "k" }));
+  assert(!("error" in defaults));
+  assertEquals(defaults.maxTokens, 1500);
 });
 
 Deno.test("extractText handles strings, content parts and inline thinking", () => {
@@ -55,7 +59,7 @@ Deno.test("chat sends a chat-completions request and returns the reply", async (
   const body = seen[0].body as { model: string; messages: Array<{ role: string }>; max_tokens: number };
   assertEquals(body.model, "m");
   assertEquals(body.messages.map((m) => m.role), ["system", "user"]);
-  assertEquals(body.max_tokens, 650);
+  assertEquals(body.max_tokens, 900);
   assertEquals((seen[0].headers as Record<string, string>).Authorization, "Bearer k");
 });
 
@@ -68,15 +72,16 @@ Deno.test("chat retries with max_completion_tokens when max_tokens is rejected",
     ], seen),
   });
   assertEquals(result, { ok: true, text: "ok" });
-  assertEquals((seen[1].body as Record<string, unknown>).max_completion_tokens, 650);
+  assertEquals((seen[1].body as Record<string, unknown>).max_completion_tokens, 900);
   assertEquals((seen[1].body as Record<string, unknown>).max_tokens, undefined);
 });
 
 Deno.test("chat reports provider errors without throwing", async () => {
   const result = await chat(config, "s", "u", { fetchImpl: fakeFetch([{ status: 401, body: { error: { message: "Invalid API key" } } }], []) });
   assertEquals(result, { ok: false, status: 401, reason: "Invalid API key" });
-  const empty = await chat(config, "s", "u", { fetchImpl: fakeFetch([{ status: 200, body: { choices: [{ message: { content: "" } }] } }], []) });
+  const empty = await chat(config, "s", "u", { fetchImpl: fakeFetch([{ status: 200, body: { choices: [{ message: { content: "" }, finish_reason: "length" }] } }], []) });
   assertEquals(empty.ok, false);
+  assert(!empty.ok && empty.reason.includes("LLM_MAX_TOKENS"));
 });
 
 // Live check against a local Ollama, if one is running. (The deployed function requires https; this calls chat() directly.)
@@ -91,7 +96,7 @@ Deno.test({
   sanitizeResources: false,
   async fn() {
     const result = await chat(
-      { baseUrl: "http://127.0.0.1:11434/v1", model: ollamaModel!, timeoutMs: 120_000 },
+      { baseUrl: "http://127.0.0.1:11434/v1", model: ollamaModel!, timeoutMs: 120_000, maxTokens: 400 },
       "You are a concise technical roadmap advisor. Answer in two sentences.",
       'Learner context: {"targetRole":"DevOps Engineer","skills":[{"name":"Linux","status":"learning"}]}\n\nLearner question:\nWhat should I focus on next?',
     );
