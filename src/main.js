@@ -20,6 +20,15 @@ import { advisorContext, advisorPage, jobAnalysisPage } from './views/tools.js';
 
 const app = document.getElementById('app');
 
+// Refuse to run inside another site's frame, so nobody can overlay the sign-in or delete-account
+// forms (clickjacking). GitHub Pages cannot send frame-ancestors or X-Frame-Options headers, so the
+// check lives here. Local hosts are exempt so editor previews keep working.
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+if (window.top !== window.self && !LOCAL_HOSTS.includes(location.hostname)) {
+  app.textContent = 'DevPath can’t be shown inside another website. Open it directly in your browser.';
+  throw new Error('DevPath does not run inside frames on other sites.');
+}
+
 /* ---------- Routing ---------- */
 
 const APP_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation'];

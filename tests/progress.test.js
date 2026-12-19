@@ -36,6 +36,25 @@ describe('normalizeProgress', () => {
   });
 });
 
+describe('normalizeProgress: untrusted records', () => {
+  const payload = '"><img src=x onerror=alert(1)>';
+  it('replaces an unknown skill or project status, which views put in attributes', () => {
+    const progress = normalizeProgress({
+      skills: { Linux: { status: payload, evidence: 42, notes: { html: payload } }, Docker: { status: 'practising', evidence: 'https://x.example', notes: 'ok' } },
+      projects: { 'cloud-iac': { status: payload, repository: ['x'], reflection: null }, 'linux-server': { status: 'completed' } },
+    });
+    assert.deepEqual(progress.skills.Linux, { status: 'exploring', evidence: '', notes: '' });
+    assert.deepEqual(progress.skills.Docker, { status: 'practising', evidence: 'https://x.example', notes: 'ok' });
+    assert.equal(progress.projects['cloud-iac'].status, 'not_started');
+    assert.equal(progress.projects['cloud-iac'].repository, '');
+    assert.equal(progress.projects['linux-server'].status, 'completed');
+  });
+  it('cleans what a merge brings in from the synced row', () => {
+    const merged = mergeProgress({}, { skills: { Linux: { status: payload } } });
+    assert.equal(merged.skills.Linux.status, 'exploring');
+  });
+});
+
 describe('stampChanges', () => {
   it('stamps only records and lists that changed', () => {
     const before = normalizeProgress({ skills: { Linux: { status: 'learning', updatedAt: 1 }, Bash: { status: 'learning', updatedAt: 1 } } });

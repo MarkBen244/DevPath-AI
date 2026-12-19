@@ -27,6 +27,25 @@ export function emptyProgress() {
 }
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const asText = (value) => (typeof value === 'string' ? value : '');
+
+/**
+ * Stored records come from localStorage and from the learner's synced row, so treat them as
+ * untrusted: a status must be one of the known values (views put it in class names and data
+ * attributes), and text fields must be strings.
+ */
+function cleanRecord(key, record) {
+  if (key === 'skills') {
+    return { ...record, status: STATUS_NAMES[record.status] ? record.status : 'exploring', evidence: asText(record.evidence), notes: asText(record.notes) };
+  }
+  return {
+    ...record,
+    status: PROJECT_STATUS_NAMES[record.status] ? record.status : 'not_started',
+    repository: asText(record.repository),
+    deployment: asText(record.deployment),
+    reflection: asText(record.reflection),
+  };
+}
 
 /**
  * Bring stored progress (any historical shape) into the current shape.
@@ -38,7 +57,7 @@ export function normalizeProgress(raw) {
   for (const key of MAP_KEYS) {
     if (isPlainObject(source[key])) {
       for (const [name, record] of Object.entries(source[key])) {
-        if (isPlainObject(record)) progress[key][name] = { ...record };
+        if (isPlainObject(record)) progress[key][name] = cleanRecord(key, record);
       }
     }
   }

@@ -78,7 +78,7 @@ function node(tech, progress, { next, tiers, side, index }) {
   const spoken = [tierName(tech.tier)];
   if (!word) spoken.push(statusName('not_started'));
   else if (tech.tier === 'optional') spoken.push(word);
-  return `<li class="node tier-${tech.tier} status-${status} ${isNext ? 'is-next' : ''}" id="node-${tech.id}" data-pre="${esc(prerequisiteIds(tech.prerequisites).join(' '))}" data-status="${status}" ${side ? `data-side="${side}"` : ''} style="--n:${index}" ${tiers.includes(tech.tier) ? '' : 'hidden'}>
+  return `<li class="node tier-${tech.tier} status-${esc(status)} ${isNext ? 'is-next' : ''}" id="node-${tech.id}" data-pre="${esc(prerequisiteIds(tech.prerequisites).join(' '))}" data-status="${esc(status)}" ${side ? `data-side="${side}"` : ''} style="--n:${index}" ${tiers.includes(tech.tier) ? '' : 'hidden'}>
     <a class="node-link" href="${techHref(tech.name)}">${roundel(status, { size: 26, evidenced })}<span class="node-text"><span class="node-name">${esc(tech.name)}</span><span class="visually-hidden">, ${esc(spoken.join(', '))}</span>${detail}</span></a>
   </li>`;
 }
@@ -95,7 +95,7 @@ function groupSlot(slot, progress, { next, tiers, side, index }) {
   const members = slot.members.map((tech, i) => node(tech, progress, { next: null, tiers, side: null, index: index + i + 1 })).join('');
   const count = opensCount.get(slot.group);
   const note = `${chosen ? `Chosen: ${chosen}` : isNext ? 'Next step · pick one' : 'Pick one'}${count ? ` · Opens ${count}` : ''}`;
-  return `<li class="node-group status-${status} ${isNext ? 'is-next' : ''}" id="${groupId(slot.group)}" data-pre="${esc(pre.join(' '))}" data-status="${status}" data-side="${side}" style="--n:${index}" ${tiers.includes('core') ? '' : 'hidden'}>
+  return `<li class="node-group status-${esc(status)} ${isNext ? 'is-next' : ''}" id="${groupId(slot.group)}" data-pre="${esc(pre.join(' '))}" data-status="${esc(status)}" data-side="${side}" style="--n:${index}" ${tiers.includes('core') ? '' : 'hidden'}>
     <div class="group-head"><span class="group-knot" aria-hidden="true"></span><a href="${techHref(slot.group)}">${esc(slot.group)}</a><span class="group-note">${esc(note)}</span></div>
     <ul class="group-members" aria-label="${esc(slot.group)}: pick one">${members}</ul>
   </li>`;
@@ -171,7 +171,7 @@ export function roadmapList(progress, tiers, { showMapLinks = true } = {}) {
           return `<tr class="${isNext ? 'is-next' : ''}">
             <th scope="row"><a class="list-tech" href="${techHref(tech.name)}">${roundel(status, { size: 22, evidenced })}<span>${esc(tech.name)}</span></a></th>
             <td>${tierTag(tech.tier, tech.choiceGroup)}</td>
-            <td><span class="status-text status-${status}">${isNext ? 'Next step' : esc(statusName(status))}</span></td>
+            <td><span class="status-text status-${esc(status)}">${isNext ? 'Next step' : esc(statusName(status))}</span></td>
             <td>${evidenced ? `<span class="evidence-yes">${icon('check', 16)}Evidence</span>` : '<span class="evidence-no">None yet</span>'}</td>
             ${showMapLinks ? `<td class="list-map"><a class="icon-btn" href="${mapHref(tech.id)}" aria-label="Show ${esc(tech.name)} on the map" title="Show on the map">${icon('locate', 16)}</a></td>` : ''}
           </tr>`;

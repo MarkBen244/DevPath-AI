@@ -19,7 +19,7 @@ export function progressPage() {
       const items = stage.items
         .map((name) => {
           const { status, evidenced } = skillState(progress, projects, name);
-          return `<li><a href="${techHref(name)}">${roundel(status, { size: 20, evidenced })}<span class="pg-name">${esc(name)}</span><span class="pg-status status-${status}">${evidenced ? 'Evidence added' : esc(statusName(status))}</span></a></li>`;
+          return `<li><a href="${techHref(name)}">${roundel(status, { size: 20, evidenced })}<span class="pg-name">${esc(name)}</span><span class="pg-status status-${esc(status)}">${evidenced ? 'Evidence added' : esc(statusName(status))}</span></a></li>`;
         })
         .join('');
       return `<section class="progress-stage" aria-label="${esc(stage.name)}"><div class="panel-head"><h3>${esc(stage.name)}</h3><span class="panel-note">${result.done} of ${result.total} must-haves</span></div><ul class="pg-list">${items}</ul></section>`;

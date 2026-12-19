@@ -20,19 +20,36 @@ const types = {
 };
 const blocked = [/^\.git(\/|$)/, /^\.impeccable(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
 
+// The same protections a production host should send. On GitHub Pages the CSP comes from the meta
+// tag in index.html and the frame check from src/main.js, because Pages cannot set headers.
+// No X-Frame-Options here: editor previews (VS Code's browser) show local pages in a frame.
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
 createServer(async (request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  } catch {
+    // A malformed escape such as "/%E0%A4%A" must not crash the server.
+    response.writeHead(400, securityHeaders).end('Bad request');
+    return;
+  }
   const relative = normalize(pathname === '/' ? 'index.html' : pathname.slice(1));
   const file = join(root, relative);
   if (!file.startsWith(root + sep) || blocked.some((pattern) => pattern.test(relative.replaceAll('\\', '/')))) {
-    response.writeHead(404).end('Not found');
+    response.writeHead(404, securityHeaders).end('Not found');
     return;
   }
   try {
     const body = await readFile(file);
-    response.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    response.writeHead(200, { ...securityHeaders, 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     response.end(body);
   } catch {
-    response.writeHead(404).end('Not found');
+    response.writeHead(404, securityHeaders).end('Not found');
   }
 }).listen(port, host, () => console.log(`DevPath running at http://${host}:${port}`));
