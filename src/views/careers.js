@@ -1,30 +1,49 @@
 // Career paths, a single career, and role readiness.
 import { careers, projects } from '../data.js';
 import { careerHref, esc, techHref } from '../lib/html.js';
-import { STATUS_NAMES, roleReadiness } from '../lib/progress.js';
+import { roleReadiness } from '../lib/progress.js';
 import * as store from '../store.js';
-import { frame, pageHeader } from './layout.js';
+import { sashStrip } from './learning.js';
+import { backLink, frame, pageHeader } from './layout.js';
+import { icon, readinessRing, requirementLabel, roundel, skillRoundel, statusName } from './patch.js';
 import { projectCard } from './projects.js';
 
-const readinessBar = (percent, label) =>
-  `<div class="bar-wrap" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="bar-fill" style="--progress:${percent}%"></div></div>`;
+/** Readiness as a ring of stitches, one per requirement, with the count in words beside it. */
+export const readinessLine = (result) =>
+  `<div class="ready-row">${readinessRing(result.ready, result.total, { size: 48 })}<p><strong data-count="${result.ready}">${result.ready}</strong> of ${result.total} requirements backed by evidence</p></div>`;
+
+function requirementRows(progress, result) {
+  return `<ul class="requirement-list">${result.rows
+    .map(
+      (row) => `<li class="requirement-row"><a href="${techHref(row.name)}">${roundel(row.status, { size: 22, evidenced: row.evidenced })}<span>${esc(requirementLabel(progress, row.name))}</span></a>
+      <span class="requirement-status ${row.evidenced ? 'evidenced' : ''}">${row.evidenced ? 'Evidence added' : row.status === 'demonstrated' ? 'Add evidence' : esc(statusName(row.status))}</span></li>`,
+    )
+    .join('')}</ul>`;
+}
 
 export function careersPage() {
   const progress = store.getProgress();
+  const profile = store.getProfile() || {};
   const shared = careers.map((career) => career.requirements).reduce((a, b) => a.filter((skill) => b.includes(skill)));
   const cards = careers
     .map((career) => {
       const result = roleReadiness(progress, projects, career);
-      return `<article class="career-card"><div class="eyebrow">CAREER PATH · ${career.requirements.length} CORE SKILLS</div><h2>${esc(career.title)}</h2><p>${esc(career.summary)}</p>
-        <div class="readiness-line"><strong>${result.percent}%</strong><span>${result.ready} skills demonstrated with evidence</span></div>${readinessBar(result.percent, `${career.title} readiness`)}
-        <a class="primary-btn" href="${careerHref(career.id)}">Explore this path <span aria-hidden="true">↗</span></a></article>`;
+      const isTarget = profile.targetCareer === career.id;
+      return `<article class="panel career-card">
+        <div class="panel-head"><h2><a href="${careerHref(career.id)}">${esc(career.title)}</a></h2>${isTarget ? '<span class="tier-tag tier-pick">Your target</span>' : ''}</div>
+        <p>${esc(career.summary)}</p>
+        ${readinessLine(result)}
+        ${sashStrip(progress, career.requirements)}
+        <a class="outline-btn" href="${careerHref(career.id)}">Explore this path${icon('arrow', 16)}</a>
+      </article>`;
     })
     .join('');
   return frame(`<div class="content">
-    ${pageHeader('CAREER NAVIGATION', 'One foundation. Different directions.', 'Explore role paths that share core skills, then compare where each specialization leads.')}
-    <div class="shared-foundation"><div class="eyebrow">SHARED FOUNDATION</div><h2>Skills that travel with you</h2><div class="tech-chips">${shared.map((name) => `<a class="tech-chip" href="${techHref(name)}">${esc(name)} <span aria-hidden="true">↗</span></a>`).join('')}</div></div>
+    ${pageHeader('Career paths', 'Three roles that share one foundation. Compare what each asks for, then set one as your target.')}
+    <section class="panel shared-panel" aria-labelledby="shared-title"><div class="panel-head"><h2 id="shared-title">Skills every path shares</h2><span class="panel-note">${shared.length} requirements</span></div>
+      <div class="chip-row">${shared.map((name) => `<a class="skill-chip" href="${techHref(name)}">${skillRoundel(progress, projects, name, { size: 18 })}${esc(name)}</a>`).join('')}</div></section>
     <div class="career-grid">${cards}</div>
-    <div class="aside-card overlap-card"><h2>How branching works</h2><p>Shared foundations remain shared. A path adds its own focus and suggested projects; switching interests doesn’t erase the skills you have already recorded.</p></div>
+    <p class="fine-print">Switching your target never erases skills you have recorded. Requirements are a curated, illustrative set, not an analysis of live vacancies.</p>
   </div>`);
 }
 
@@ -36,18 +55,23 @@ export function careerPage(careerId) {
   const result = roleReadiness(progress, projects, career);
   const related = projects.filter((project) => career.projects.includes(project.id));
   const isTarget = profile.targetCareer === career.id;
-  return frame(`<div class="content"><a class="back-link" href="#careers">← All career paths</a>
-    <div class="career-hero"><div class="eyebrow">CAREER PATH</div><h1>${esc(career.title)}</h1><p>${esc(career.summary)}</p>
-      <button class="outline-btn" data-action="set-career" data-target-career="${esc(career.id)}" aria-pressed="${isTarget}">${isTarget ? '✓ Target path selected' : 'Set as my target path'}</button>
-      <div class="readiness-line"><strong>${result.percent}%</strong><span>of this path’s core skills have both a demonstrated status and recorded evidence</span></div>${readinessBar(result.percent, `${career.title} readiness`)}
-      <p class="muted-note">This is a planning estimate based on your own records, not a prediction of hiring outcomes.</p></div>
+  return frame(`<div class="content">${backLink('#careers', 'All career paths')}
+    ${pageHeader(
+      esc(career.title),
+      esc(career.summary),
+      `<button class="${isTarget ? 'outline-btn is-on' : 'primary-btn'}" data-action="set-career" data-target-career="${esc(career.id)}" aria-pressed="${isTarget}">${isTarget ? `${icon('check', 16)}Your target path` : 'Set as my target path'}</button>`,
+    )}
     <div class="dash-grid">
-      <section class="panel"><div class="panel-head"><h2>What this role involves</h2></div><ul class="plain-list">${career.responsibilities.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
-        <div class="panel-head section-spacer"><h2>Possible progression</h2></div><p class="body-copy">${esc(career.progression)}</p></section>
-      <section class="panel"><div class="panel-head"><h2>Skills for this path</h2><span class="stat-label">Evidence-aware view</span></div>
-        <div class="requirement-list">${result.rows.map((row) => `<div class="requirement-row"><a class="quiet-link" href="${techHref(row.name)}">${esc(row.name)}</a><span class="requirement-status ${row.evidenced ? 'evidenced' : ''}">${row.evidenced ? 'EVIDENCE ADDED' : esc(STATUS_NAMES[row.status] || 'Not started')}</span></div>`).join('')}</div></section>
+      <section class="panel" aria-labelledby="req-title"><div class="panel-head"><h2 id="req-title">Requirements</h2><span class="panel-note">Evidence-aware</span></div>
+        ${readinessLine(result)}
+        ${requirementRows(progress, result)}
+        <p class="fine-print">A planning estimate from your own records, not a prediction of hiring outcomes.</p></section>
+      <section class="panel" aria-labelledby="role-title"><div class="panel-head"><h2 id="role-title">What the role involves</h2></div>
+        <ul class="plain-list">${career.responsibilities.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        <h3 class="sub-head">Where it can lead</h3><p>${esc(career.progression)}</p></section>
     </div>
-    <div class="panel section-spacer"><div class="panel-head"><h2>Projects that demonstrate these skills</h2><a class="quiet-link" href="#projects">All projects <span aria-hidden="true">↗</span></a></div><div class="project-grid">${related.map((project) => projectCard(project, progress)).join('')}</div></div>
+    <section class="section-block" aria-labelledby="projects-title"><div class="panel-head"><h2 id="projects-title">Projects that prove these skills</h2><a class="quiet-link" href="#projects">All projects${icon('arrow', 16)}</a></div>
+      <div class="project-grid">${related.map((project) => projectCard(project, progress)).join('')}</div></section>
   </div>`);
 }
 
@@ -57,16 +81,21 @@ export function readinessPage() {
     .map((career) => {
       const result = roleReadiness(progress, projects, career);
       const gaps = result.rows.filter((row) => !(row.status === 'demonstrated' && row.evidenced));
-      return `<article class="career-card readiness-card"><div class="eyebrow">ESTIMATE · NOT A GUARANTEE</div><h2>${esc(career.title)}</h2>
-        <div class="readiness-line"><strong>${result.percent}%</strong><span>${result.ready}/${result.total} requirements supported</span></div>${readinessBar(result.percent, `${career.title} readiness`)}
-        <h3>Next areas to strengthen</h3>
-        <div class="gap-list">${gaps.slice(0, 5).map((row) => `<a class="tech-chip" href="${techHref(row.name)}">${esc(row.name)} · ${row.status === 'demonstrated' ? 'add evidence' : esc(STATUS_NAMES[row.status] || 'Not started')} <span aria-hidden="true">↗</span></a>`).join('') || '<p>All listed requirements have evidence. Continue reviewing role expectations and practising interviews.</p>'}</div>
-        <a class="quiet-link" href="${careerHref(career.id)}">Review full path <span aria-hidden="true">↗</span></a></article>`;
+      return `<article class="panel career-card">
+        <div class="panel-head"><h2><a href="${careerHref(career.id)}">${esc(career.title)}</a></h2></div>
+        ${readinessLine(result)}
+        ${sashStrip(progress, career.requirements)}
+        <h3 class="sub-head">Strengthen next</h3>
+        ${gaps.length ? `<ul class="gap-list">${gaps
+          .slice(0, 5)
+          .map((row) => `<li><a href="${techHref(row.name)}">${roundel(row.status, { size: 18 })}${esc(requirementLabel(progress, row.name))}</a><span>${row.status === 'demonstrated' ? 'Add evidence' : esc(statusName(row.status))}</span></li>`)
+          .join('')}</ul>` : '<p>Every listed requirement has evidence. Keep reviewing real postings and practise explaining your projects.</p>'}
+      </article>`;
     })
     .join('');
   return frame(`<div class="content">
-    ${pageHeader('EVIDENCE-BASED PLANNING', 'Role readiness, with context.', 'These estimates only count a demonstrated skill when you have attached evidence or completed a mapped project with a link.')}
+    ${pageHeader('Role readiness', 'An estimate per role. A skill only counts once it is Demonstrated with an evidence link, or covered by a finished project with a link.')}
     <div class="career-grid">${cards}</div>
-    <div class="privacy-note">This prototype uses a small, curated set of illustrative role requirements. It does not analyze live vacancies and cannot determine employability.</div>
+    <p class="fine-print">Requirements are a curated, illustrative set. This does not analyse live vacancies and cannot predict hiring.</p>
   </div>`);
 }

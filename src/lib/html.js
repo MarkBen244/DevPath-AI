@@ -18,7 +18,12 @@ export function safeHttpUrl(value) {
 export const techHref = (name) => `#tech/${encodeURIComponent(name)}`;
 export const projectHref = (id) => `#project/${encodeURIComponent(id)}`;
 export const careerHref = (id) => `#career/${encodeURIComponent(id)}`;
+/** A technology's position on the roadmap map. */
+export const mapHref = (id) => `#roadmap/${encodeURIComponent(id)}`;
+
+const EXTERNAL_ICON =
+  '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';
 
 /** Render an external link that opens in a new tab without leaking the opener. */
 export const externalLink = (url, label, className = '') =>
-  `<a ${className ? `class="${className}" ` : ''}href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>`;
+  `<a class="ext-link${className ? ` ${className}` : ''}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${EXTERNAL_ICON}<span class="visually-hidden"> (opens in a new tab)</span></a>`;

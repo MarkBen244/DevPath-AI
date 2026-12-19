@@ -19,7 +19,20 @@ describe('matchJobSkills', () => {
 
   it('is case-insensitive and uses aliases', () => {
     const skills = match('AZURE, terraform, Prometheus dashboards, SLOs');
-    for (const name of ['Microsoft Azure', 'Terraform', 'Observability', 'Site Reliability']) assert.ok(skills.includes(name), name);
+    for (const name of ['Microsoft Azure', 'Terraform', 'Prometheus & Grafana', 'Site Reliability']) assert.ok(skills.includes(name), name);
+  });
+
+  it('recognizes the wider DevOps toolchain', () => {
+    const skills = match('Deploy to EKS with Helm charts and Argo CD; GitLab pipelines; Nginx; on-call rotation; SBOM generation; GCP or AWS.');
+    for (const name of ['Managed Kubernetes', 'Helm', 'GitOps', 'GitLab CI', 'Nginx', 'Incident response', 'Supply-chain security', 'Google Cloud', 'AWS']) {
+      assert.ok(skills.includes(name), name);
+    }
+  });
+
+  it('does not treat everyday words as technology names', () => {
+    const skills = match('Ready to go! Testing the waters. Apache helicopters are not our thing.');
+    for (const name of ['Go', 'Testing', 'Apache']) assert.ok(!skills.includes(name), name);
+    assert.ok(match('Strong Golang skills').includes('Go'));
   });
 
   it('returns nothing for unrelated text', () => {

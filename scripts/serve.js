@@ -16,8 +16,9 @@ const types = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
-const blocked = [/^\.git(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
+const blocked = [/^\.git(\/|$)/, /^\.impeccable(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
 
 createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);

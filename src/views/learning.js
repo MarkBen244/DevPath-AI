@@ -1,142 +1,250 @@
 // Overview, roadmap, technology list and technology detail pages.
-import { careers, projects, stages, technologies } from '../data.js';
-import { careerHref, esc, externalLink, projectHref, techHref } from '../lib/html.js';
-import { STATUS_NAMES, STATUS_PERCENT, currentTech, isDemonstrated, isStarted, skillStatus, stageIndexOf } from '../lib/progress.js';
+import { careers, choiceGroups, projects, stages, technologies } from '../data.js';
+import { careerHref, esc, externalLink, mapHref, projectHref, techHref } from '../lib/html.js';
+import { STATUS_NAMES, chosenMember, currentTech, groupMembers, roleReadiness, skillStatus, stageIndexOf } from '../lib/progress.js';
+import { state } from '../state.js';
 import * as store from '../store.js';
-import { frame, pageHeader, storageLabel, targetCareer } from './layout.js';
+import { backLink, frame, pageHeader, storageLabel, targetCareer } from './layout.js';
+import { curriculumStats, mapLegend, mapToolbar, roadmapList, roadmapMap, routeIndex, stageProgress } from './map.js';
+import { icon, readinessRing, requirementLabel, roundel, skillRoundel, skillState, statusName, tierTag } from './patch.js';
 
-const chipClass = (progress, name) =>
-  `tech-chip ${isDemonstrated(progress, name) ? 'mastered' : isStarted(progress, name) ? 'in-progress' : ''}`;
+const byName = new Map(technologies.map((tech) => [tech.name, tech]));
 
-function summary(progress) {
-  const demonstrated = technologies.filter((tech) => isDemonstrated(progress, tech.name)).length;
-  const started = technologies.filter((tech) => isStarted(progress, tech.name)).length;
-  const startedStages = stages.filter((stage) => stage.items.some((name) => isStarted(progress, name))).length;
-  return { demonstrated, started, startedStages, total: technologies.length, percent: Math.round((demonstrated / technologies.length) * 100) };
+/** A row of small patches, one per requirement: the learner's sash for a role. */
+export function sashStrip(progress, names) {
+  return `<ul class="sash-strip">${names
+    .map((name) => {
+      const { status, evidenced } = skillState(progress, projects, name);
+      const label = `${requirementLabel(progress, name)}: ${evidenced ? 'demonstrated with evidence' : statusName(status).toLowerCase()}`;
+      return `<li><a href="${techHref(name)}" aria-label="${esc(label)}" title="${esc(label)}">${roundel(status, { size: 24, evidenced })}</a></li>`;
+    })
+    .join('')}</ul>`;
 }
 
-function skillBar(progress, name) {
-  const status = skillStatus(progress, name);
-  const value = STATUS_PERCENT[status];
-  return `<div class="skill-row"><a class="skill-name" href="${techHref(name)}">${esc(name)}</a>
-    <div class="skill-track" role="progressbar" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}" aria-valuetext="${esc(STATUS_NAMES[status])}"><span style="width:${value}%"></span></div>
-    <small>${status === 'not_started' ? '—' : esc(STATUS_NAMES[status]).toUpperCase()}</small></div>`;
+/** Stitch bar: a stage's must-have progress as a run of thread. */
+const stitchBar = (percent, label) =>
+  `<span class="stitch-bar" role="img" aria-label="${esc(label)}"><span style="--p:${percent}%"></span></span>`;
+
+function nextStepCard(progress, next) {
+  const group = groupMembers(next);
+  const tech = byName.get(next);
+  const stageIndex = stageIndexOf(stages, next);
+  const status = skillStatus(progress, next);
+  const summary = group ? `Pick one of ${group.join(', ')} and go deep on it.` : tech ? `${tech.summary}.` : '';
+  const why = group
+    ? 'Cloud and DevOps roles expect one provider. The ideas carry over to the others.'
+    : tech?.rationale || '';
+  const focusId = group ? byName.get(group[0])?.id : tech?.id;
+  return `<section class="panel next-panel" aria-labelledby="next-title">
+    <div class="next-mark">${roundel(status, { size: 56 })}</div>
+    <div class="next-body">
+      <h2 id="next-title"><span class="next-label">Next step:</span> ${esc(next)}</h2>
+      <p class="next-stage">Stage ${stageIndex + 1} · ${esc(stages[stageIndex].name)}</p>
+      <p class="next-summary">${esc(summary)}</p>
+      <p class="next-why">${esc(why)}</p>
+      <div class="button-row">
+        <a class="primary-btn" href="${techHref(next)}">Open ${esc(next)}${icon('arrow', 16)}</a>
+        ${focusId ? `<a class="outline-btn" href="${mapHref(focusId)}">${icon('locate', 16)}Show on the map</a>` : ''}
+      </div>
+    </div>
+  </section>`;
 }
 
 export function dashboard() {
   const profile = store.getProfile() || {};
   const progress = store.getProgress();
   const name = profile.name || 'Learner';
-  const stats = summary(progress);
+  const stats = curriculumStats(progress);
   const next = currentTech(progress, technologies);
   const stageIndex = stageIndexOf(stages, next);
   const career = targetCareer(profile);
-  const focusSkills = (profile.targetCareer ? career.requirements : stages[0].items).slice(0, 5);
-  const today = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date()).toUpperCase();
+  const readiness = roleReadiness(progress, projects, career);
+  const earned = technologies.filter((tech) => skillStatus(progress, tech.name) === 'demonstrated');
+
+  const stageRows = stages
+    .map((stage, index) => {
+      const result = stageProgress(progress, stage);
+      const current = index === stageIndex;
+      return `<li class="stage-row ${current ? 'current' : ''}"><a href="${mapHref(`stage-${index + 1}`)}">
+        <span class="stage-row-num">${String(index + 1).padStart(2, '0')}</span>
+        <span class="stage-row-name">${esc(stage.name)}${current ? '<span class="here-tag">You are here</span>' : ''}</span>
+        ${result.total ? stitchBar(result.percent, `${result.done} of ${result.total} must-haves demonstrated`) : '<span class="stage-row-extra">Extras only</span>'}
+        <span class="stage-row-count">${result.total ? `${result.done}/${result.total}` : ''}</span></a></li>`;
+    })
+    .join('');
+
+  // The mini sash: earned patches sewn in a row on twill, like the real thing.
+  const sash = earned.length
+    ? `<ul class="mini-sash">${earned
+        .map((tech) => {
+          const { evidenced } = skillState(progress, projects, tech.name);
+          return `<li><a href="${techHref(tech.name)}">${roundel('demonstrated', { size: 40, evidenced })}<span class="mini-sash-name">${esc(tech.name)}</span>${evidenced ? '<span class="visually-hidden">, with evidence</span>' : ''}</a></li>`;
+        })
+        .join('')}</ul>`
+    : `<div class="empty-state">${roundel('not_started', { size: 40 })}<div><strong>Your first patch is waiting.</strong><p>A patch is stitched here when you mark a skill Demonstrated. Attach a link to a repository or deployment and it counts toward role readiness too.</p><a class="quiet-link" href="${techHref(next)}">Start with ${esc(next)}${icon('arrow', 16)}</a></div></div>`;
 
   return frame(`<div class="content">
-    ${pageHeader('YOUR LEARNING SPACE', `Good to have you here, ${esc(name.split(' ')[0])}.`, 'Small steps build strong foundations. Here’s where your path stands.', `<div class="date-chip">${today}</div>`)}
-    <div class="stats-row">
-      <div class="stat-card"><div class="stat-label">Path completed</div><div class="stat-main"><span class="stat-value">${stats.percent}%</span><span class="stat-unit">demonstrated</span></div><div class="stat-hint">${stats.total - stats.demonstrated} technologies left to demonstrate</div></div>
-      <div class="stat-card"><div class="stat-label">Technologies explored</div><div class="stat-main"><span class="stat-value">${stats.started}</span><span class="stat-unit">of ${stats.total}</span></div><div class="stat-hint">Every step counts</div></div>
-      <div class="stat-card"><div class="stat-label">Learning stages</div><div class="stat-main"><span class="stat-value">${stats.startedStages}</span><span class="stat-unit">of ${stages.length} started</span></div><div class="stat-hint">Build at your own pace</div></div>
-      <div class="stat-card"><div class="stat-label">Demonstrated</div><div class="stat-main"><span class="stat-value">${stats.demonstrated}</span><span class="stat-unit">technologies</span></div><div class="stat-hint">Your progress, your pace</div></div>
+    ${pageHeader(`Hello, ${esc(name.split(' ')[0])}.`, `You have demonstrated <strong data-count="${stats.coreDone}">${stats.coreDone}</strong> of ${stats.coreTotal} must-have skills. Stage ${stageIndex + 1} of ${stats.stages}: ${esc(stages[stageIndex].name)}.`)}
+    <div class="dash-top">
+      ${nextStepCard(progress, next)}
+      <section class="panel role-panel" aria-labelledby="role-title">
+        <div class="panel-head"><h2 id="role-title">${esc(career.title)}</h2><a class="quiet-link" href="${careerHref(career.id)}">Review path${icon('arrow', 16)}</a></div>
+        <div class="ready-row">${readinessRing(readiness.ready, readiness.total, { size: 72 })}<p><strong data-count="${readiness.ready}">${readiness.ready}</strong> of ${readiness.total} requirements backed by evidence. ${profile.targetCareer ? 'Your target role.' : 'Showing DevOps Engineer; choose a target on any career path.'}</p></div>
+        ${sashStrip(progress, career.requirements)}
+        <p class="fine-print">Readiness only counts a skill when evidence is attached.</p>
+      </section>
     </div>
     <div class="dash-grid">
-      <section class="panel">
-        <div class="panel-head"><h2>Your learning path</h2><a class="quiet-link" href="#roadmap">View full roadmap <span aria-hidden="true">↗</span></a></div>
-        <div class="path-card">
-          <div class="path-top"><div><h3>DevOps & cloud engineering</h3><p>${stages.length} connected stages · ${stats.total} technologies</p></div>
-            <div class="progress-ring" style="--progress:${stats.percent}%" role="img" aria-label="${stats.percent}% demonstrated"><span aria-hidden="true">${stats.percent}%</span></div></div>
-          <div class="bar-wrap" aria-hidden="true"><div class="bar-fill" style="--progress:${stats.percent}%"></div></div>
-          <div class="path-foot"><span><strong>Stage ${stageIndex + 1}</strong> · ${esc(stages[stageIndex].name)}</span><span>${stats.demonstrated} / ${stats.total} demonstrated</span></div>
-        </div>
-        <div class="next-card"><div class="next-icon" aria-hidden="true">↗</div><div class="next-info"><small>YOUR NEXT STEP</small><strong>${esc(next)} · Start with the essentials</strong></div><a class="round-arrow" href="${techHref(next)}" aria-label="Open ${esc(next)}">→</a></div>
+      <section class="panel" aria-labelledby="stages-title">
+        <div class="panel-head"><h2 id="stages-title">Stages</h2><a class="quiet-link" href="#roadmap">Open the map${icon('arrow', 16)}</a></div>
+        <ol class="stage-rows">${stageRows}</ol>
       </section>
-      <section class="panel">
-        <div class="panel-head"><h2>${profile.targetCareer ? `Core skills · ${esc(career.title)}` : 'Foundation skills'}</h2><a class="quiet-link" href="#progress">See progress</a></div>
-        <div class="skill-list">${focusSkills.map((skill) => skillBar(progress, skill)).join('')}</div>
+      <section class="panel earned-panel" aria-labelledby="sash-title">
+        <div class="panel-head"><h2 id="sash-title">Earned patches</h2><span class="panel-note">${earned.length} of ${stats.total}</span></div>
+        ${sash}
       </section>
     </div>
-    <section class="panel activity-panel">
-      <div class="panel-head"><h2>A good place to begin</h2><span class="stat-label">Three ways into the path</span></div>
-      <div class="activity-list">
-        <article class="activity"><small>01 — FOUNDATION</small><h3>Get comfortable with Linux</h3><p>Understand the environment behind much of modern cloud infrastructure.</p><a class="tag" href="${techHref('Linux')}">EXPLORE LINUX <span aria-hidden="true">↗</span></a></article>
-        <article class="activity"><small>02 — COLLABORATION</small><h3>Learn how Git tracks change</h3><p>Build a foundation for collaborating, reviewing and shipping code.</p><a class="tag" href="${techHref('Git & GitHub')}">EXPLORE GIT <span aria-hidden="true">↗</span></a></article>
-        <article class="activity"><small>03 — CONNECTIVITY</small><h3>Follow the flow of a request</h3><p>Networking concepts make the systems around an application easier to reason about.</p><a class="tag" href="${techHref('Networking')}">EXPLORE NETWORKING <span aria-hidden="true">↗</span></a></article>
-      </div>
-    </section>
   </div>`);
 }
 
 export function roadmap() {
   const progress = store.getProgress();
-  const nothingDemonstrated = !technologies.some((tech) => isDemonstrated(progress, tech.name));
-  const board = stages
-    .map((stage, index) => {
-      const done = stage.items.filter((name) => isDemonstrated(progress, name)).length;
-      const complete = done === stage.items.length;
-      const current = (!complete && stage.items.some((name) => isStarted(progress, name))) || (nothingDemonstrated && index === 0);
-      return `<section class="roadmap-stage ${complete ? 'complete' : ''} ${current ? 'current' : ''}" aria-labelledby="stage-${index}">
-        <div class="stage-dot" aria-hidden="true">${complete ? '✓' : String(index + 1).padStart(2, '0')}</div>
-        <div class="stage-body"><div class="stage-top"><h3 id="stage-${index}">${esc(stage.name)}</h3><small>${done} / ${stage.items.length} DEMONSTRATED</small></div>
-        <div class="tech-chips">${stage.items
-          .map((name) => `<a class="${chipClass(progress, name)}" href="${techHref(name)}">${esc(name)}${isDemonstrated(progress, name) ? ' <span aria-label="demonstrated">✓</span>' : ''}</a>`)
-          .join('')}</div></div></section>`;
-    })
-    .join('');
-  return frame(`<div class="content">
-    <div class="roadmap-head"><div><div class="eyebrow">YOUR LEARNING PATH</div><h1>From foundations to engineering.</h1><p>Follow the connections between skills. Take the path at your own pace.</p></div><a class="primary-btn" href="${techHref(currentTech(progress, technologies))}">Continue learning <span aria-hidden="true">↗</span></a></div>
-    <div class="roadmap-layout"><div class="roadmap-board">${board}</div>
-      <aside class="roadmap-aside">
-        <div class="aside-card"><h2>How the path works</h2><p>Start with fundamentals, then add skills that build on them. Some topics can be learned side by side; follow your curiosity.</p>
-          <ul class="legend"><li class="legend-item"><span class="legend-dot green"></span>Demonstrated</li><li class="legend-item"><span class="legend-dot lime"></span>Currently exploring</li><li class="legend-item"><span class="legend-dot"></span>Up ahead</li></ul></div>
-        <div class="aside-card"><h2>Keep it sustainable</h2><p>You don’t have to rush. Pick a small goal, practise it, and return when you’re ready. Understanding builds over time.</p></div>
-      </aside></div>
+  const profile = store.getProfile() || {};
+  const stats = curriculumStats(progress);
+  const next = currentTech(progress, technologies);
+  const career = targetCareer(profile);
+  const readiness = roleReadiness(progress, projects, career);
+  const view = state.mapView === 'list' ? 'list' : 'map';
+  // Header row: title on the left; readiness for the target role, Continue and the view controls on the right.
+  return frame(`<div class="content content-wide">
+    <div class="page-head road-head">
+      <div class="page-head-text"><h1>DevOps roadmap</h1><p class="lede">${stats.total} technologies in ${stats.stages} stages, must-haves first.</p></div>
+      <div class="road-head-aside">
+        <div class="road-head-row">
+          <a class="head-ready" href="${careerHref(career.id)}">${readinessRing(readiness.ready, readiness.total, { size: 40 })}<span><strong>${esc(career.title)}</strong><span><span data-count="${readiness.ready}">${readiness.ready}</span> of ${readiness.total} backed by evidence</span></span></a>
+          <a class="primary-btn" href="${techHref(next)}">Continue with ${esc(next)}${icon('arrow', 16)}</a>
+        </div>
+        ${mapToolbar(view, state.mapTiers)}
+      </div>
+    </div>
+    <div class="map-notes">${mapLegend()}<p class="map-hint">${view === 'map' ? 'Hover or focus a patch to trace what it builds on.' : 'Use the locate button to jump to a technology on the map.'}</p></div>
+    ${view === 'map' ? `<div class="roadmap-body">${routeIndex(progress)}<div class="roadmap-main">${roadmapMap(progress, state.mapTiers)}</div></div>` : roadmapList(progress, state.mapTiers)}
   </div>`);
 }
 
 export function technologiesPage() {
   const progress = store.getProgress();
-  return frame(`<div class="content">
-    ${pageHeader('EXPLORE THE TOOLKIT', 'Technologies, connected.', 'Reference pages connect skills to projects, careers and external resources.')}
-    <div class="roadmap-board"><div class="tech-chips">${technologies
-      .map((tech) => `<a class="${chipClass(progress, tech.name)}" href="${techHref(tech.name)}">${esc(tech.name)} · ${esc(STATUS_NAMES[skillStatus(progress, tech.name)])}</a>`)
-      .join('')}</div></div>
+  const stats = curriculumStats(progress);
+  return frame(`<div class="content content-wide">
+    ${pageHeader('Technologies', `All ${stats.total} topics on the roadmap with their tier, your status and the evidence you have attached. Cloud providers are a pick-one choice: learn one well.`)}
+    <div class="map-controls">${mapToolbar('list', state.mapTiers, { showView: false })}</div>
+    ${roadmapList(progress, state.mapTiers)}
+  </div>`);
+}
+
+const STATUS_HINTS = {
+  exploring: 'Reading about it',
+  learning: 'Following tutorials and docs',
+  practising: 'Using it in small builds',
+  demonstrated: 'Can show working proof',
+};
+
+/**
+ * The record form. The option icons stay still; the patch beside Save shows what is
+ * recorded, and it is the one that plays the earn when a save makes the skill Demonstrated,
+ * because that is where the learner is looking.
+ */
+function recordForm(tech, skill, { status, evidenced, earned = null }) {
+  const current = skill.status || 'exploring';
+  const options = Object.entries(STATUS_HINTS)
+    .map(
+      ([key, hint]) => `<label class="stitch-option">
+        <input type="radio" name="status" value="${key}" ${current === key ? 'checked' : ''}>
+        <span class="stitch-option-body">${roundel(key, { size: 24 })}<span><strong>${STATUS_NAMES[key]}</strong><small>${hint}</small></span></span>
+      </label>`,
+    )
+    .join('');
+  const recorded = roundel(status, { size: 36, evidenced, className: earned ? 'just-earned' : '', from: earned?.from });
+  return `<form class="record-form" data-form="skill" data-name="${esc(tech.name)}">
+    <fieldset class="stitch-options"><legend>Where are you with ${esc(tech.name)}?</legend>${options}</fieldset>
+    <label><span class="label-text">Evidence link <span class="field-hint">(repository, deployment or assessment)</span></span><input name="evidence" type="url" inputmode="url" placeholder="https://…" value="${esc(skill.evidence || '')}"></label>
+    <label><span class="label-text">Reflection <span class="field-hint">(optional)</span></span><textarea name="notes" rows="3" maxlength="2000" placeholder="What can you now explain or do on your own?">${esc(skill.notes || '')}</textarea></label>
+    <div class="record-save">
+      <button class="primary-btn" type="submit">Save progress</button>
+      <p class="record-status">${recorded}<span>Recorded: <strong>${esc(statusName(status))}</strong>${evidenced ? ' with evidence' : ''}</span></p>
+    </div>
+    <p class="fine-print">${storageLabel()}. Readiness counts a skill once it is Demonstrated with an evidence link.</p>
+  </form>`;
+}
+
+function chipLink(progress, name) {
+  return `<a class="skill-chip" href="${techHref(name)}">${skillRoundel(progress, projects, name, { size: 18 })}${esc(name)}</a>`;
+}
+
+function choicePage(group) {
+  const progress = store.getProgress();
+  const chosen = chosenMember(progress, group);
+  const status = skillStatus(progress, group);
+  const cards = choiceGroups[group]
+    .map((name) => {
+      const tech = byName.get(name);
+      const { status: memberStatus, evidenced } = skillState(progress, projects, name);
+      return `<article class="choice-card ${chosen === name ? 'chosen' : ''}">
+        <div class="choice-head">${roundel(memberStatus, { size: 36, evidenced })}<h2><a href="${techHref(name)}">${esc(name)}</a></h2>${chosen === name ? '<span class="tier-tag tier-pick">Your choice</span>' : ''}</div>
+        <p>${esc(tech.summary)}. ${esc(tech.description)}</p>
+        <p class="fine-print">${esc(statusName(memberStatus))}</p>
+        <a class="quiet-link" href="${techHref(name)}">Open ${esc(name)}${icon('arrow', 16)}</a>
+      </article>`;
+    })
+    .join('');
+  return frame(`<div class="content">${backLink('#roadmap', 'Roadmap')}
+    <div class="tech-hero">
+      <div class="tech-hero-mark">${roundel(status, { size: 64 })}</div>
+      <div class="tech-hero-text">
+        <h1>${esc(group)}</h1>
+        <p class="tech-facts"><span class="tag-pair">${tierTag('core', group)}</span><span>Stage ${stageIndexOf(stages, group) + 1} · ${esc(stages[stageIndexOf(stages, group)].name)}</span><span>Status: <strong>${esc(statusName(status))}</strong></span></p>
+        <p class="lede">Cloud and DevOps roles expect you to know one provider well. Pick the one that jobs near you ask for most. The ideas (compute, storage, networking, identity) carry over to the others, so a second provider comes quickly later.</p>
+        <p class="fine-print">${chosen ? `You are furthest along with ${esc(chosen)}. Any provider counts toward role readiness.` : 'You haven’t started a provider yet. Opening one marks it as Exploring.'}</p>
+      </div>
+    </div>
+    <div class="choice-grid">${cards}</div>
   </div>`);
 }
 
 export function technologyPage(techName) {
-  const tech = technologies.find((item) => item.name === techName);
-  if (!tech) return frame(`<div class="content"><a class="back-link" href="#roadmap">← Back to roadmap</a><h1 class="visually-hidden">Topic not found</h1><div class="empty-state">This topic isn’t in the roadmap yet.</div></div>`);
+  if (groupMembers(techName)) return choicePage(techName);
+  const tech = byName.get(techName);
+  if (!tech) return frame(`<div class="content">${backLink('#roadmap', 'Roadmap')}<h1>Topic not found</h1><div class="empty-state"><div><strong>This topic isn’t on the roadmap.</strong><p>It may have been renamed. Browse the full list instead.</p><a class="quiet-link" href="#technologies">All technologies${icon('arrow', 16)}</a></div></div></div>`);
   const progress = store.getProgress();
   const skill = progress.skills[tech.name] || { status: 'exploring', evidence: '', notes: '' };
+  const { status, evidenced } = skillState(progress, projects, tech.name);
+  const stageIndex = stageIndexOf(stages, tech.name);
   const relatedProjects = projects.filter((project) => tech.projectIds.includes(project.id));
   const relatedCareers = careers.filter((career) => tech.careerIds.includes(career.id));
-  const statusOptions = Object.entries(STATUS_NAMES)
-    .filter(([key]) => key !== 'not_started')
-    .map(([key, label]) => `<option value="${key}" ${skill.status === key ? 'selected' : ''}>${label}</option>`)
-    .join('');
+  const unlocks = technologies.filter((item) => item.prerequisites.includes(tech.name));
+  const earned = state.justEarned?.name === tech.name ? state.justEarned : null;
 
-  return frame(`<div class="content"><div class="tech-page"><a class="back-link" href="#roadmap">← Back to roadmap</a>
-    <div class="tech-hero"><div class="eyebrow">${esc(tech.stage)} · TECHNOLOGY REFERENCE</div><h1>${esc(tech.name)}</h1>
-      <p><strong>${esc(tech.summary)}.</strong> ${esc(tech.description)}</p>
-      <div class="tech-meta"><span>TARGET: ${esc(tech.targetProficiency)}</span><span>${esc(STATUS_NAMES[skill.status] || 'Not started').toUpperCase()}</span><span>GUIDED EXTERNAL LEARNING</span></div></div>
-    <div class="tech-sections">
-      <section class="tech-info"><h2>Why it matters</h2><p>${esc(tech.rationale)}</p></section>
-      <section class="tech-info"><h2>Essential topics</h2><ul>${tech.topics.map((topic) => `<li>${esc(topic)}</li>`).join('')}</ul>
-        <p class="muted-note">Aim for <strong>${esc(tech.targetProficiency)}</strong> proficiency before relying on this skill in a project.</p></section>
-      <section class="tech-info"><h2>Dependencies and connections</h2><p>Builds on these concepts:</p>
-        <div class="tech-chips">${tech.prerequisites.length ? tech.prerequisites.map((name) => `<a class="tech-chip" href="${techHref(name)}">${esc(name)} <span aria-hidden="true">↗</span></a>`).join('') : '<span class="stat-label">No formal prerequisite in this roadmap.</span>'}</div></section>
-      <section class="tech-info"><h2>External references</h2>${tech.resources.length ? tech.resources.map((resource) => `<div class="lesson-row">${externalLink(resource.url, resource.label)}<span>Reference</span></div>`).join('') : '<p>We haven’t curated a reference link for this topic yet. Start with the technology’s official documentation and verify that the material matches your current version.</p>'}</section>
-      <section class="tech-info"><h2>Related projects</h2>${relatedProjects.length ? relatedProjects.map((project) => `<div class="lesson-row"><a href="${projectHref(project.id)}">${esc(project.title)} <span aria-hidden="true">↗</span></a><span>${esc(project.level)}</span></div>`).join('') : '<p>Project mapping for this topic is still being curated.</p>'}</section>
-      <section class="tech-info"><h2>Career relevance</h2>${relatedCareers.length ? `<p>Used in these career paths:</p><div class="tech-chips">${relatedCareers.map((career) => `<a class="tech-chip" href="${careerHref(career.id)}">${esc(career.title)} <span aria-hidden="true">↗</span></a>`).join('')}</div>` : '<p>This is a useful foundation; its role-specific relevance depends on the career path you choose.</p>'}</section>
-      <section class="tech-info span-all"><h2>Record your progress</h2><p>Reading about a technology is a starting point. Update the status as you practise, then attach evidence when you can demonstrate the skill. <span class="stat-label">${storageLabel()}.</span></p>
-        <form class="record-form" data-form="skill" data-name="${esc(tech.name)}">
-          <label>Proficiency status<select name="status">${statusOptions}</select></label>
-          <label><span class="label-text">Evidence link <span class="field-hint">(repository, deployment, assessment)</span></span><input name="evidence" type="url" placeholder="https://…" value="${esc(skill.evidence || '')}"></label>
-          <label><span class="label-text">Reflection <span class="field-hint">(optional)</span></span><textarea name="notes" rows="3" maxlength="2000" placeholder="What can you now explain or do independently?">${esc(skill.notes || '')}</textarea></label>
-          <button class="primary-btn" type="submit">Save progress</button>
-        </form></section>
-    </div></div></div>`);
+  return frame(`<div class="content">${backLink(mapHref(tech.id), 'Back to the map')}
+    <div class="tech-hero">
+      <div class="tech-hero-mark">${roundel(status, { size: 64, evidenced })}</div>
+      <div class="tech-hero-text">
+        <h1>${esc(tech.name)}</h1>
+        <p class="tech-facts"><span class="tag-pair">${tierTag(tech.tier, tech.choiceGroup)}</span><span>Stage ${stageIndex + 1} · ${esc(stages[stageIndex].name)}</span><span>Status: <strong>${esc(statusName(status))}</strong>${evidenced ? ' with evidence' : ''}</span></p>
+        <p class="lede"><strong>${esc(tech.summary)}.</strong> ${esc(tech.description)}</p>
+        <p class="fine-print">Aim for ${esc(tech.targetProficiency)} before you rely on it in a project.${tech.choiceGroup ? ` One of the <a href="${techHref(tech.choiceGroup)}">${esc(tech.choiceGroup.toLowerCase())}</a> options: learn one well.` : ''}</p>
+      </div>
+    </div>
+    <div class="tech-layout">
+      <div class="tech-main">
+        <section class="tech-section"><h2>Why it matters</h2><p>${esc(tech.rationale)}</p></section>
+        <section class="tech-section"><h2>What to learn</h2><ol class="topic-list">${tech.topics.map((topic) => `<li>${esc(topic)}</li>`).join('')}</ol></section>
+        <section class="tech-section"><h2>Builds on</h2>${tech.prerequisites.length ? `<div class="chip-row">${tech.prerequisites.map((name) => chipLink(progress, name)).join('')}</div>` : '<p class="muted">Nothing earlier on the roadmap. A good place to start.</p>'}
+          ${unlocks.length ? `<h3 class="sub-head">Opens the way to</h3><div class="chip-row">${unlocks.map((item) => chipLink(progress, item.name)).join('')}</div>` : ''}</section>
+        <section class="tech-section"><h2>References</h2>${tech.resources.length ? `<ul class="ref-list">${tech.resources.map((resource) => `<li>${externalLink(resource.url, resource.label)}</li>`).join('')}</ul>` : '<p class="muted">No curated reference yet. Start with the official documentation and check it matches the version you use.</p>'}</section>
+        ${relatedProjects.length ? `<section class="tech-section"><h2>Prove it with a project</h2><ul class="ref-list">${relatedProjects.map((project) => `<li><a href="${projectHref(project.id)}">${esc(project.title)}</a><span class="muted"> · ${esc(project.level)}</span></li>`).join('')}</ul></section>` : ''}
+        ${relatedCareers.length ? `<section class="tech-section"><h2>Roles that ask for it</h2><div class="chip-row">${relatedCareers.map((career) => `<a class="skill-chip" href="${careerHref(career.id)}">${icon('careers', 16)}${esc(career.title)}</a>`).join('')}</div></section>` : ''}
+      </div>
+      <aside class="tech-aside" aria-labelledby="record-title"><div class="panel record-panel"><h2 id="record-title">Record your progress</h2>${recordForm(tech, skill, { status, evidenced, earned })}</div></aside>
+    </div>
+  </div>`);
 }

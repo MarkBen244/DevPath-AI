@@ -1,4 +1,5 @@
 // Pure progress logic: no DOM, no storage, no network. Covered by tests/progress.test.js.
+import { choiceGroups } from '../data.js';
 
 export const STATUS_NAMES = {
   not_started: 'Not started',
@@ -10,6 +11,11 @@ export const STATUS_NAMES = {
 
 /** Rough visual weight of each status, used for progress bars. */
 export const STATUS_PERCENT = { not_started: 0, exploring: 20, learning: 45, practising: 70, demonstrated: 100 };
+
+/** Order of statuses from least to most advanced. */
+export const STATUS_RANK = { not_started: 0, exploring: 1, learning: 2, practising: 3, demonstrated: 4 };
+
+export const TIER_NAMES = { core: 'Must have', recommended: 'Good to have', optional: 'Optional' };
 
 export const PROJECT_STATUS_NAMES = { not_started: 'Not started', planned: 'Planned', in_progress: 'In progress', completed: 'Completed' };
 
@@ -125,7 +131,31 @@ export function mergeProfile(local, remote) {
   return (local.updatedAt || 0) > (remote.updatedAt || 0) ? local : remote;
 }
 
-export const skillStatus = (progress, name) => progress.skills[name]?.status || 'not_started';
+const ownStatus = (progress, name) => progress.skills[name]?.status || 'not_started';
+
+/** The members of a "learn one of these" group, or null when `name` is an ordinary technology. */
+export const groupMembers = (name) => choiceGroups[name] || null;
+
+/**
+ * The member of a choice group the learner is furthest along with, or null if none is started.
+ * Ties go to the earlier member, so the answer is stable.
+ */
+export function chosenMember(progress, group) {
+  const members = groupMembers(group) || [];
+  let best = null;
+  for (const name of members) {
+    const rank = STATUS_RANK[ownStatus(progress, name)];
+    if (rank > 0 && (!best || rank > STATUS_RANK[ownStatus(progress, best)])) best = name;
+  }
+  return best;
+}
+
+/** Status of a technology; for a choice group, the status of its most advanced member. */
+export function skillStatus(progress, name) {
+  if (!groupMembers(name)) return ownStatus(progress, name);
+  const member = chosenMember(progress, name);
+  return member ? ownStatus(progress, member) : 'not_started';
+}
 export const isDemonstrated = (progress, name) => skillStatus(progress, name) === 'demonstrated';
 export const isStarted = (progress, name) => skillStatus(progress, name) !== 'not_started';
 
@@ -138,6 +168,8 @@ function projectEvidence(progress, projects, skillName) {
 
 /** A skill counts as evidenced if it is demonstrated with a link, or a completed mapped project has a link. */
 export function hasEvidence(progress, projects, skillName) {
+  const members = groupMembers(skillName);
+  if (members) return projectEvidence(progress, projects, skillName) || members.some((name) => hasEvidence(progress, projects, name));
   const skill = progress.skills[skillName];
   if (skill?.status === 'demonstrated' && skill.evidence) return true;
   return projectEvidence(progress, projects, skillName);
@@ -153,14 +185,29 @@ export function roleReadiness(progress, projects, career) {
   return { rows, ready, total: rows.length, percent: rows.length ? Math.round((ready / rows.length) * 100) : 0 };
 }
 
-/** The first technology in roadmap order that is not yet practised or demonstrated. */
+const isPractised = (progress, name) => STATUS_RANK[skillStatus(progress, name)] >= STATUS_RANK.practising;
+
+/**
+ * The next must-have technology in roadmap order that is not yet practised or demonstrated.
+ * For a "pick one" group the step is the group itself until the learner practises one member.
+ * Falls back to good-to-have topics once every must-have is practised.
+ */
 export function currentTech(progress, technologies) {
-  const next = technologies.find((tech) => !['demonstrated', 'practising'].includes(skillStatus(progress, tech.name)));
-  return (next || technologies[0]).name;
+  const pick = (tier) => {
+    for (const tech of technologies) {
+      if (tier && (tech.tier || 'core') !== tier) continue;
+      const name = tech.choiceGroup || tech.name;
+      if (!isPractised(progress, name)) return name;
+    }
+    return null;
+  };
+  return pick('core') || pick('recommended') || pick(null) || technologies[0].name;
 }
 
+/** Stage of a technology, or of the first member of a choice group. */
 export function stageIndexOf(stages, techName) {
-  const index = stages.findIndex((stage) => stage.items.includes(techName));
+  const name = groupMembers(techName)?.[0] || techName;
+  const index = stages.findIndex((stage) => stage.items.includes(name));
   return index === -1 ? 0 : index;
 }
 
@@ -170,11 +217,14 @@ export function recommendNextSteps(progress, technologies, career, limit = 3) {
   const steps = [];
   for (const name of career.requirements) {
     if (isDemonstrated(progress, name)) continue;
-    const tech = technologies.find((item) => item.name === name);
-    const missing = tech?.prerequisites.find((pre) => !['practising', 'demonstrated'].includes(skillStatus(progress, pre)));
-    const step = missing
-      ? { name: missing, reason: `${missing} is a prerequisite for ${name} in the ${career.title} path.` }
-      : { name, reason: `${name} is a core ${career.title} skill and is currently marked ${STATUS_NAMES[skillStatus(progress, name)]}.` };
+    const members = groupMembers(name);
+    const chosen = members ? chosenMember(progress, name) : name;
+    const tech = technologies.find((item) => item.name === (chosen || members?.[0]));
+    const missing = tech?.prerequisites.find((pre) => !isPractised(progress, pre));
+    let step;
+    if (missing) step = { name: missing, reason: `${missing} is a prerequisite for ${chosen || name} in the ${career.title} path.` };
+    else if (members && !chosen) step = { name, reason: `${career.title} roles expect one cloud provider. Pick one of ${members.join(', ')} and go deep on it.` };
+    else step = { name: chosen, reason: `${chosen} is a core ${career.title} skill and is currently marked ${STATUS_NAMES[skillStatus(progress, chosen)]}.` };
     if (seen.has(step.name)) continue;
     seen.add(step.name);
     steps.push(step);

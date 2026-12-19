@@ -1,66 +1,100 @@
-import { stages } from '../data.js';
-import { esc } from '../lib/html.js';
+import { careers, stages, technologies } from '../data.js';
+import { careerHref, esc } from '../lib/html.js';
+import { normalizeProgress } from '../lib/progress.js';
 import { cloud } from '../sync.js';
 import { brand } from './layout.js';
+import { curriculumStats, roadmapMap } from './map.js';
+import { icon, roundel } from './patch.js';
+
+/** Synthetic progress for the preview map. Labelled as an example wherever it is shown. */
+const SAMPLE = normalizeProgress({
+  skills: {
+    'Computer systems': { status: 'demonstrated', evidence: '' },
+    Linux: { status: 'demonstrated', evidence: 'https://example.com/linux-server' },
+    'Command line': { status: 'practising' },
+    'Terminal editors': { status: 'learning' },
+    'Git & GitHub': { status: 'demonstrated', evidence: 'https://example.com/repo' },
+    Networking: { status: 'practising' },
+    SSH: { status: 'exploring' },
+  },
+});
 
 export function landing() {
+  const stats = curriculumStats(normalizeProgress({}));
+  // A pick-one group counts once: learners need one cloud provider, not three.
+  const tierCount = (tier) => new Set(technologies.filter((tech) => tech.tier === tier).map((tech) => tech.choiceGroup || tech.name)).size;
+  const examples = (tier) =>
+    technologies
+      .filter((tech) => tech.tier === tier)
+      .slice(0, 4)
+      .map((tech) => esc(tech.name))
+      .join(', ');
   const progressCopy = cloud
-    ? 'Keep a record of what you’ve explored and completed. Sign in to keep it in sync across your devices.'
-    : 'Keep a record of what you’ve explored and completed. Your progress stays with you in this browser.';
+    ? 'Your progress is saved in this browser. Create an account to keep it in sync across devices.'
+    : 'Your progress is saved in this browser.';
   return `<div class="shell">
-  <header class="topbar">${brand}
-    <nav class="top-links" aria-label="Page sections">
-      <button class="text-link" data-action="scroll-to" data-target="features">The approach</button>
-      <button class="text-link" data-action="scroll-to" data-target="roadmap-preview">Learning path</button>
-      <button class="text-link" data-action="scroll-to" data-target="about">About</button>
+  <header class="topbar"><div class="topbar-inner">${brand}
+    <nav class="top-links" aria-label="Site">
+      <a class="text-link" href="#roadmap">Roadmap</a>
+      <button class="text-link" data-action="scroll-to" data-target="how">How it works</button>
+      <button class="text-link" data-action="scroll-to" data-target="tiers">What to learn</button>
     </nav>
     <div class="top-actions">
       <button class="text-btn" data-action="auth" data-mode="sign_in">${cloud ? 'Sign in' : 'Local preview'}</button>
-      <button class="primary-btn" data-action="auth" data-mode="sign_up">Get started <span aria-hidden="true">↗</span></button>
+      <button class="primary-btn on-dark" data-action="auth" data-mode="sign_up">Get started</button>
     </div>
-  </header>
+  </div></header>
   <main>
-    <section class="hero">
-      <div>
-        <div class="eyebrow">A better way into engineering</div>
-        <h1>Build skills.<br>Find your <em>way.</em></h1>
-        <p class="hero-copy">A clear path from the fundamentals to real engineering confidence. Learn how the pieces fit, practise what matters, and keep moving forward.</p>
-        <div class="hero-buttons">
-          <button class="primary-btn" data-action="auth">Start learning <span aria-hidden="true">↗</span></button>
-          <button class="outline-btn" data-action="scroll-to" data-target="roadmap-preview">Explore the path</button>
+    <section class="hero"><div class="hero-inner">
+      <div class="hero-copy">
+        <h1>Earn every skill on the way to DevOps.</h1>
+        <p class="hero-lede">DevPath maps ${stats.total} technologies across ${stats.stages} stages, from Linux to Kubernetes. It shows what’s a must-have, what’s good to have and what’s optional, and it only counts a skill once you can prove it.</p>
+        <div class="button-row">
+          <button class="primary-btn btn-lg on-dark" data-action="auth">Start learning${icon('arrow', 18)}</button>
+          <a class="outline-btn btn-lg on-dark" href="#roadmap">Explore the roadmap</a>
         </div>
-        <div class="hero-note">Made for curious beginners <span aria-hidden="true">•</span> Learn at your own pace</div>
+        <p class="hero-note">Made for students and beginners. ${progressCopy}</p>
       </div>
-      <div class="preview-wrap" id="roadmap-preview">
-        <div class="preview-card">
-          <div class="preview-head"><div><div class="preview-title">Your learning path</div><div class="preview-sub">DevOps & cloud engineering · ${stages.length} stages</div></div><span class="live-tag">YOUR STARTING POINT</span></div>
-          <ol class="mini-road">${stages
-            .slice(0, 5)
-            .map((stage, index) => `<li class="mini-step ${index === 0 ? 'current' : ''}"><span class="step-name">${esc(stage.name)}</span><span class="step-label ${index === 0 ? 'active' : ''}">${index === 0 ? 'START HERE' : index < 2 ? 'UP NEXT' : 'AHEAD'}</span></li>`)
-            .join('')}</ol>
-          <div class="preview-footer"><span>From first steps to cloud deployment</span><strong>01 / ${String(stages.length).padStart(2, '0')}</strong></div>
-        </div>
-        <div class="float-note"><strong>LEARN → PRACTISE</strong><br>One connected step at a time</div>
+      <figure class="hero-map">
+        <figcaption><span class="sample-tag">Example progress</span>The start of the roadmap, as a learner a few weeks in might see it.</figcaption>
+        ${roadmapMap(SAMPLE, ['core', 'recommended', 'optional'], { only: [0, 1], label: 'Example: first two roadmap stages' })}
+      </figure>
+    </div></section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <h2 id="how-title">A skill counts when it’s earned.</h2>
+      <p class="section-intro">Every technology is a patch. Its border is stitched as you go, and it’s only filled in when you have something to show for it.</p>
+      <ol class="how-steps">
+        <li>${roundel('not_started', { size: 56 })}<h3>Follow the thread</h3><p>Start at the top of the map. Each patch shows what it builds on, so you always know why it comes where it does.</p></li>
+        <li>${roundel('learning', { size: 56 })}<h3>Practise and record</h3><p>Mark a skill as exploring, learning or practising. The ring stitches closed as you move along.</p></li>
+        <li>${roundel('demonstrated', { size: 56, evidenced: true })}<h3>Prove it</h3><p>Attach a repository, a deployment or a finished project. Role readiness only counts skills backed by evidence.</p></li>
+      </ol>
+    </section>
+
+    <section class="section tiers-section" id="tiers" aria-labelledby="tiers-title">
+      <h2 id="tiers-title">Know what’s essential, and what can wait.</h2>
+      <p class="section-intro">Not every tool deserves the same attention. DevPath sorts the whole field into three tiers. For the cloud you pick one provider and go deep, so AWS, Azure and Google Cloud count as a single must-have.</p>
+      <div class="tier-columns">
+        <article class="tier-card tier-core"><h3>Must have <span class="tier-count">${tierCount('core')} topics</span></h3><p>The foundations most DevOps and cloud roles expect: ${examples('core')} and more.</p></article>
+        <article class="tier-card tier-recommended"><h3>Good to have <span class="tier-count">${tierCount('recommended')} topics</span></h3><p>Depth that makes you stand out once the basics are solid: ${examples('recommended')} and more.</p></article>
+        <article class="tier-card tier-optional"><h3>Optional <span class="tier-count">${tierCount('optional')} topics</span></h3><p>Useful when a team or role asks for them: ${examples('optional')} and more.</p></article>
       </div>
     </section>
-    <div class="value-strip"><span><i></i> A guided, connected roadmap</span><span><i></i> Learn by building</span><span><i></i> See your progress clearly</span></div>
-    <section class="section" id="features">
-      <div class="eyebrow">A more complete way to learn</div>
-      <h2>Understand the work<br>behind the tools.</h2>
-      <p class="section-intro">Engineering is more than a list of technologies. Build a foundation, see how each skill connects, and learn by putting it to work.</p>
-      <div class="feature-grid">
-        <article class="feature"><div class="feature-icon" aria-hidden="true">01</div><h3>A path with a purpose</h3><p>See how the fundamentals connect to the systems engineers build and operate. Know where you are and what comes next.</p></article>
-        <article class="feature"><div class="feature-icon" aria-hidden="true">02</div><h3>Learn by doing</h3><p>Every technology introduces practical concepts and a first step you can try. Build understanding as well as familiarity.</p></article>
-        <article class="feature"><div class="feature-icon" aria-hidden="true">03</div><h3>Progress you can see</h3><p>${progressCopy}</p></article>
-      </div>
+
+    <section class="section" aria-labelledby="roles-title">
+      <h2 id="roles-title">One foundation, three directions.</h2>
+      <ul class="role-list">${careers
+        .map((career) => `<li><a href="${careerHref(career.id)}"><strong>${esc(career.title)}</strong><span>${esc(career.summary)}</span><span class="role-count">${career.requirements.length} core requirements${icon('arrow', 16)}</span></a></li>`)
+        .join('')}</ul>
     </section>
-    <section class="cta-band" id="about"><h2>Start with the foundations.</h2><p>Pick up a skill, follow a path, and make it your own.</p><button class="primary-btn" data-action="auth">Create your learning space <span aria-hidden="true">↗</span></button></section>
+
+    <section class="cta-band" aria-labelledby="cta-title"><h2 id="cta-title">Start with the foundations.</h2><p>${esc(stages[0].name)} first: ${esc(stages[0].items.slice(0, 3).join(', '))} and the rest of stage one.</p><button class="primary-btn btn-lg on-dark" data-action="auth">Create your learning space${icon('arrow', 18)}</button></section>
   </main>
-  <footer class="footer"><span>© ${new Date().getFullYear()} DevPath · Learn thoughtfully. Build confidently.</span><span>Learning starts with curiosity.</span></footer>
+  <footer class="footer"><span>© ${new Date().getFullYear()} DevPath</span><span>Curriculum written for DevPath. Links point to official documentation.</span></footer>
 </div>`;
 }
 
 /** Shown while Supabase finishes an email-confirmation sign-in. */
 export function authCallback() {
-  return `<div class="shell"><header class="topbar">${brand}</header><main class="section"><div class="eyebrow">ACCOUNT</div><h1 class="callback-title">Finishing sign-in…</h1><p class="section-intro">Hold on while we confirm your account and load your progress.</p></main></div>`;
+  return `<div class="shell"><header class="topbar"><div class="topbar-inner">${brand}</div></header><main class="section"><h1 class="callback-title">Finishing sign-in…</h1><p class="section-intro">Hold on while we confirm your account and load your progress.</p></main></div>`;
 }

@@ -1,15 +1,17 @@
-// Shared page chrome: brand, sidebar, top bar, and small helpers used by several views.
-import { careers, projects } from '../data.js';
-import { esc } from '../lib/html.js';
+// Shared page chrome: brand, the sash (sidebar), top bar, and small helpers used by several views.
+import { careers, projects, technologies } from '../data.js';
+import { esc, techHref } from '../lib/html.js';
+import { currentTech } from '../lib/progress.js';
 import { state } from '../state.js';
 import * as store from '../store.js';
 import { cloud } from '../sync.js';
+import { icon, logoMark } from './patch.js';
 
-export const brand = `<a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">d.</span> devpath</a>`;
+export const brand = `<a class="brand" href="#home">${logoMark()}<span class="brand-word">DevPath</span></a>`;
 
 export const PAGE_TITLES = {
   dashboard: 'Overview',
-  roadmap: 'Learning roadmap',
+  roadmap: 'Roadmap',
   technologies: 'Technologies',
   careers: 'Career paths',
   projects: 'Projects',
@@ -41,50 +43,55 @@ export const signedIn = () => Boolean(cloud && state.user);
 export const storageLabel = () => (signedIn() ? 'Synced to your account' : 'Saved in this browser');
 
 export function syncLabel() {
-  if (!state.user) return 'Local profile';
-  return { pending: 'Saving…', error: 'Sync paused · saved locally', synced: 'Account synced' }[state.syncStatus] || 'Account connected';
+  if (!state.user) return 'Saved in this browser';
+  return { pending: 'Saving…', error: 'Sync paused · saved locally', synced: 'Synced' }[state.syncStatus] || 'Account connected';
 }
 
-function navItem(page, label, symbol) {
+function navItem(page, label, iconName) {
   const current = state.page === page || NAV_PARENT[state.page] === page;
-  return `<a class="nav-btn ${current ? 'active' : ''}" href="#${page}" ${current ? 'aria-current="page"' : ''}><span class="nav-ico" aria-hidden="true">${symbol}</span>${label}</a>`;
+  return `<a class="nav-item ${current ? 'active' : ''}" href="#${page}" ${current ? 'aria-current="page"' : ''}>${icon(iconName)}<span>${label}</span></a>`;
 }
 
 function sidebar() {
   const name = store.getProfile()?.name || state.user?.user_metadata?.full_name || 'Learner';
-  return `<aside class="sidebar" id="sidebar">${brand}
-    <nav aria-label="Main">
-      <div class="nav-caption">Workspace</div>
-      ${navItem('dashboard', 'Overview', '⌂')}${navItem('roadmap', 'Learning roadmap', '⌘')}${navItem('technologies', 'Technologies', '▤')}
-      ${navItem('careers', 'Career paths', '↗')}${navItem('projects', 'Projects', '◇')}${navItem('advisor', 'Roadmap advisor', '✳')}
-      ${navItem('job-analysis', 'Job analysis', '⌕')}${navItem('innovation', 'Innovation explorer', '◎')}
-      <div class="nav-caption">Your development</div>
-      ${navItem('progress', 'My progress', '◷')}${navItem('readiness', 'Role readiness', '◉')}
+  return `<aside class="sash" id="sidebar">
+    <div class="sash-top">${brand}</div>
+    <nav class="sash-nav" aria-label="Main">
+      <p class="nav-caption">Learn</p>
+      ${navItem('dashboard', 'Overview', 'overview')}${navItem('roadmap', 'Roadmap', 'roadmap')}${navItem('technologies', 'Technologies', 'technologies')}${navItem('projects', 'Projects', 'projects')}
+      <p class="nav-caption">Career</p>
+      ${navItem('careers', 'Career paths', 'careers')}${navItem('readiness', 'Role readiness', 'readiness')}${navItem('job-analysis', 'Job analysis', 'jobs')}${navItem('advisor', 'Roadmap advisor', 'advisor')}
+      <p class="nav-caption">More</p>
+      ${navItem('innovation', 'Innovation explorer', 'innovation')}${navItem('progress', 'My progress', 'progress')}
     </nav>
-    <div class="side-bottom"><div class="user-chip">
+    <div class="sash-bottom">
       <div class="avatar" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</div>
       <div class="user-meta"><strong>${esc(name)}</strong><small id="sync-status" class="sync-${esc(state.syncStatus)}">${syncLabel()}</small></div>
-      ${state.user ? '<button class="quiet-link" data-action="signout">Sign out</button>' : ''}
-    </div></div>
+      ${state.user ? `<button class="icon-btn on-sash" data-action="signout" aria-label="Sign out" title="Sign out">${icon('signout')}</button>` : ''}
+    </div>
   </aside>`;
 }
 
 export function frame(content) {
+  const next = currentTech(store.getProgress(), technologies);
   return `<button class="skip-link" data-action="skip">Skip to content</button>
   <div class="app-frame">${sidebar()}
     <div class="main-area">
       <header class="app-top">
-        <div class="breadcrumbs">
-          <button class="mobile-menu" data-action="menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">☰</button>
-          <b>DevPath</b><span class="crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(pageTitle())}</span>
+        <div class="crumbs">
+          <button class="icon-btn mobile-menu" data-action="menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button>
+          <a class="crumb-home" href="#dashboard">DevPath</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current" aria-current="page">${esc(pageTitle())}</span>
         </div>
-        <div class="top-right"><div class="streak"><b aria-hidden="true">✳</b> Make a little progress today</div></div>
+        <a class="continue-link" href="${techHref(next)}"><span class="continue-label">Next step</span><strong>${esc(next)}</strong>${icon('arrow', 16)}</a>
       </header>
       <main id="main" tabindex="-1">${content}</main>
     </div>
   </div>`;
 }
 
-/** Shared page header: eyebrow, h1, intro, and optional content on the right. */
-export const pageHeader = (eyebrow, title, intro, aside = '') =>
-  `<div class="welcome-row"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${intro ? `<p>${intro}</p>` : ''}</div>${aside}</div>`;
+/** Shared page header: h1, intro, and optional content on the right. */
+export const pageHeader = (title, intro, aside = '') =>
+  `<div class="page-head"><div class="page-head-text"><h1>${title}</h1>${intro ? `<p class="lede">${intro}</p>` : ''}</div>${aside ? `<div class="page-head-aside">${aside}</div>` : ''}</div>`;
+
+/** A back link with an icon. */
+export const backLink = (href, label) => `<a class="back-link" href="${href}">${icon('back', 16)}${label}</a>`;

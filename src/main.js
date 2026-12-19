@@ -6,6 +6,8 @@ import { emptyProgress } from './lib/progress.js';
 import { state } from './state.js';
 import * as store from './store.js';
 import { cloud, configureSync, createAccountState, displayName, endSession, flush, startSession } from './sync.js';
+import { jumpTo, mountMap } from './map.js';
+import { playEntrance } from './motion.js';
 import { closeModal, isModalOpen, openModal, toast } from './ui.js';
 import { careerPage, careersPage, readinessPage } from './views/careers.js';
 import { authCallback, landing } from './views/landing.js';
@@ -38,8 +40,13 @@ const authHashParams = () => {
 
 function applyRoute() {
   const raw = location.hash.slice(1);
-  Object.assign(state, { tech: null, project: null, career: null });
+  Object.assign(state, { tech: null, project: null, career: null, mapFocus: null });
   if (authHashParams()) state.page = 'auth-callback';
+  else if (raw.startsWith('roadmap/')) {
+    // A deep link to a technology or stage on the map always shows the map with every tier.
+    Object.assign(state, { page: 'roadmap', mapFocus: safeDecode(raw.slice(8)), mapView: 'map' });
+    state.mapTiers = ['core', 'recommended', 'optional'];
+  }
   else if (raw.startsWith('tech/')) Object.assign(state, { page: 'tech', tech: safeDecode(raw.slice(5)) });
   else if (raw.startsWith('project/')) Object.assign(state, { page: 'project', project: safeDecode(raw.slice(8)) });
   else if (raw.startsWith('career/')) Object.assign(state, { page: 'career', career: safeDecode(raw.slice(7)) });
@@ -105,6 +112,16 @@ function focusSelector(element) {
 }
 
 let lastRouteKey = null;
+/** The control the last click or submit came from (a selector), for anchoring a re-render. */
+let lastControl = null;
+
+/** Where an on-screen control sits now, so a re-render can put it back there. */
+function anchorFor(selector) {
+  const element = selector ? app.querySelector(selector) : null;
+  if (!element) return null;
+  const { top, bottom } = element.getBoundingClientRect();
+  return top < window.innerHeight && bottom > 0 ? { selector, top } : null;
+}
 
 function render() {
   applyRoute();
@@ -112,21 +129,39 @@ function render() {
   const sameRoute = routeKey === lastRouteKey;
   const scrollY = window.scrollY;
   const focus = sameRoute ? focusSelector(document.activeElement) : null;
+  // A same-route re-render keeps the control the learner used where it was on screen, even
+  // when something above it changes height (a status line that now wraps). Clicking a button
+  // does not focus it in every browser, so the control the click or submit came from stands in.
+  const anchor = sameRoute ? anchorFor(focus) || anchorFor(lastControl) : null;
+  lastControl = null;
   app.innerHTML = view();
-  const crumb = app.querySelector('.breadcrumbs [aria-current]');
-  document.title = crumb ? `${crumb.textContent} · DevPath` : 'DevPath — build your engineering path';
+  state.justEarned = null;
+  const crumb = app.querySelector('.crumbs [aria-current]');
+  document.title = crumb ? `${crumb.textContent} · DevPath` : 'DevPath · earn every skill on the way to DevOps';
   if (sameRoute) {
     window.scrollTo(0, scrollY);
     if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
+    const control = anchor && app.querySelector(anchor.selector);
+    const drift = control ? control.getBoundingClientRect().top - anchor.top : 0;
+    if (Math.abs(drift) >= 1) window.scrollBy(0, drift);
   } else if (lastRouteKey !== null) {
     window.scrollTo(0, 0);
     const heading = app.querySelector('main h1');
-    if (heading && !isModalOpen()) {
+    if (heading && !isModalOpen() && !state.mapFocus) {
       heading.setAttribute('tabindex', '-1');
       heading.focus({ preventScroll: true });
     }
   }
+  // Motion plays on arrival at a route, never on a same-route re-render.
+  mountMap(app, { animate: !sameRoute, focusId: sameRoute ? null : state.mapFocus });
+  if (!sameRoute) playEntrance(app);
   lastRouteKey = routeKey;
+}
+
+/** Route changes fade the main area out, then the new page in, where the browser supports view transitions. */
+function renderRoute() {
+  if (document.startViewTransition && !reducedMotion() && lastRouteKey !== null && !isModalOpen()) document.startViewTransition(() => render());
+  else render();
 }
 
 /** Re-render for changes that did not come from this tab, without wiping what the user is typing. */
@@ -237,6 +272,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 document.addEventListener('click', (event) => {
   const element = event.target.closest('button, a');
   if (!element) return;
+  lastControl = focusSelector(element);
   if (element.dataset.authMode) {
     openAuth(element.dataset.authMode);
     return;
@@ -263,6 +299,23 @@ document.addEventListener('click', (event) => {
     case 'signout':
       signOut();
       break;
+    case 'map-view':
+      state.mapView = element.dataset.view === 'list' ? 'list' : 'map';
+      render();
+      break;
+    case 'jump-stage':
+      // Move along the map in place, keeping filters; a modified click still opens the link.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) break;
+      event.preventDefault();
+      jumpTo(element.dataset.stage);
+      break;
+    case 'toggle-tier': {
+      const tier = element.dataset.tier;
+      const tiers = state.mapTiers.includes(tier) ? state.mapTiers.filter((item) => item !== tier) : [...state.mapTiers, tier];
+      state.mapTiers = ['core', 'recommended', 'optional'].filter((item) => tiers.includes(item));
+      render();
+      break;
+    }
     case 'set-career':
       store.updateProfile((profile) => ({ ...profile, targetCareer: element.dataset.targetCareer }));
       render();
@@ -364,9 +417,13 @@ function submitSkill(form) {
   const evidence = linkField(data, 'evidence');
   if (evidence === null) return toast('Evidence must be a full https:// link');
   const name = form.dataset.name;
+  const status = String(data.get('status') || 'exploring');
+  const previous = store.getProgress().skills[name]?.status || 'not_started';
   store.updateProgress((progress) => {
-    progress.skills[name] = { status: String(data.get('status')), evidence, notes: String(data.get('notes') || '').trim().slice(0, 2000) };
+    progress.skills[name] = { status, evidence, notes: String(data.get('notes') || '').trim().slice(0, 2000) };
   });
+  // The earned patch stitches on from where the ring was, not from empty.
+  if (status === 'demonstrated' && previous !== 'demonstrated') state.justEarned = { name, from: previous };
   render();
   toast(state.user ? 'Skill progress saved and syncing' : 'Skill progress saved in this browser');
 }
@@ -442,6 +499,7 @@ document.addEventListener('submit', (event) => {
   const handler = handlers[form.id] || formHandlers[form.dataset.form];
   if (!handler) return;
   event.preventDefault();
+  lastControl = focusSelector(event.submitter || form.querySelector('[type="submit"]'));
   handler(form);
 });
 
@@ -449,7 +507,7 @@ window.addEventListener('hashchange', () => {
   handleAuthCallbackHash();
   applyRoute();
   markExplored();
-  render();
+  renderRoute();
 });
 
 /* ---------- Boot ---------- */

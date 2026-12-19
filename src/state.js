@@ -11,4 +11,8 @@ export const state = {
   advisorAnswer: '',
   advisorLoading: false,
   syncStatus: 'idle', // idle | pending | synced | error
+  mapView: 'map', // map | list
+  mapTiers: ['core', 'recommended', 'optional'], // tiers shown on the roadmap
+  mapFocus: null, // technology id to bring into view on the map (#roadmap/<id>)
+  justEarned: null, // { name, from }: the patch to play the "earned" animation once, and its status before the save
 };
