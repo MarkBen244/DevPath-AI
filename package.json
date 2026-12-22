@@ -12,6 +12,6 @@
     "functions:deploy": "npx --yes supabase@latest functions deploy roadmap-advisor --use-api && npx --yes supabase@latest functions deploy delete-account --use-api"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

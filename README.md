@@ -1,21 +1,67 @@
 # DevPath
 
-A guided DevOps learning roadmap for students and beginners. It covers:
+[![Tests](https://github.com/MarkBen244/DevPath-AI/actions/workflows/test.yml/badge.svg)](https://github.com/MarkBen244/DevPath-AI/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2e6a4c.svg)](LICENSE)
 
-- an interactive map of what to learn and in what order
-- career paths and project briefs
-- role readiness that counts only skills backed by evidence
-- matching job postings against your skills
-- an optional AI advisor
+**A guided DevOps learning roadmap where every skill is earned, not just ticked off.**
 
-Plain HTML/CSS/JavaScript (ES modules, no build step), with optional Supabase accounts and sync.
+**[Live demo →](https://markben244.github.io/DevPath-AI/)** No account needed: progress saves in your browser. Sign up to sync it across devices.
+
+![The DevPath roadmap: stages down a stitched spine, each technology a patch showing its tier and the learner's progress](docs/screenshots/roadmap.png)
+
+## Why I built it
+
+Beginners who want to get into DevOps face a list of 60+ tools and no idea what matters, what comes first, or when they actually know something. Most roadmaps are static checklists, and ticking a box proves nothing.
+
+DevPath answers three questions:
+
+- **What should I learn, and in what order?** 68 technologies in 12 stages, each marked *must have*, *good to have* or *optional*. Prerequisites always come first.
+- **Where am I?** An interactive map shows your progress on every topic and traces what each one builds on.
+- **Am I ready for the job?** Readiness for a role counts a skill only once you attach evidence: a repository, a deployment or an assessment.
+
+| Dashboard | Technology page | Mobile |
+|---|---|---|
+| ![Dashboard with next step, readiness ring and earned patches](docs/screenshots/dashboard.png) | ![Docker technology page with what to learn and the progress form](docs/screenshots/technology.png) | ![The roadmap on a phone](docs/screenshots/mobile-roadmap.png) |
+
+## What's inside
+
+- **Interactive roadmap map:** an SVG thread drawn from the live layout. Hover or focus any topic to trace its full prerequisite chain. It has a stage index, tier filters and a list view, and you can link directly to any topic or stage.
+- **Evidence-based readiness:** for DevOps Engineer, Cloud Engineer and SRE, built from the same progress data.
+- **Job analysis:** paste a job posting and DevPath maps the skills it mentions against your progress.
+- **AI roadmap advisor:** works with any OpenAI-compatible provider (Groq, OpenAI, Ollama and others), via a Supabase Edge Function.
+- **Local-first sync:** works fully offline in the browser. With an account, progress syncs across devices, and edits made on two devices are merged instead of overwritten.
+
+## Engineering highlights
+
+- **No framework, no build step.** Plain ES modules, HTML and CSS. Pages are built as HTML strings, with every dynamic value escaped.
+- **Security:**
+  - Supabase row-level security limits every learner to their own data.
+  - Secret keys exist only on the server, inside the Edge Functions.
+  - The functions only accept requests from the app's own site.
+  - The AI advisor is rate limited per user, per minute and per month.
+  - Stored data is checked when it loads, and a Content-Security-Policy limits where scripts can come from and where data can go.
+  - A full audit, including a payload-injection test of every page, found and fixed one stored-XSS bug.
+- **Sync that handles conflicts:** each saved record carries a version number. If two devices edit at once, the second save is rejected, the records are merged, and the save is retried.
+- **Accessibility:** a real link for every navigation, accessible dialogs and visible focus. With `prefers-reduced-motion`, the motion is removed but every state change stays visible.
+- **Tested:** Node's built-in test runner covers progress logic, merging, readiness, job matching, HTML escaping and roadmap data integrity. Every push runs the tests in GitHub Actions.
+- **Design system:** documented in [DESIGN.md](DESIGN.md).
+
+**Stack:** JavaScript (ES modules), HTML, CSS, SVG · Supabase (Postgres, Auth, Edge Functions on Deno) · GitHub Pages · GitHub Actions
+
+## Run it locally
 
 ```sh
-npm start   # serve at http://127.0.0.1:5500
-npm test    # unit tests (Node's built-in test runner)
+npm start   # serve at http://127.0.0.1:5500 (Node 22+, no install step)
+npm test    # unit tests
 ```
 
-Supabase setup, migrations and Edge Functions: see [SUPABASE_SETUP.md](SUPABASE_SETUP.md). Visual design system: see [DESIGN.md](DESIGN.md).
+Supabase setup, migrations and Edge Functions: see [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+
+## What's next
+
+- Separate database tables per record type, instead of one document per learner.
+- Learning tracks for each cloud provider beyond the shared core.
+- Shareable read-only profiles, so a learner can link their evidence-backed progress in a job application.
 
 ## The curriculum
 
