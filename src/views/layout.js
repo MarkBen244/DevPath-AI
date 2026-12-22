@@ -20,6 +20,7 @@ export const PAGE_TITLES = {
   innovation: 'Innovation explorer',
   progress: 'My progress',
   readiness: 'Role readiness',
+  stats: 'Usage stats',
 };
 
 /** Which sidebar item to highlight for detail pages. */

@@ -24,7 +24,23 @@ npx supabase@latest db push --remote                         # or: npm run db:pu
   - a policy letting users delete their own saved state;
   - a per-minute advisor rate limit, and a refund function so failed advisor calls don't use up the monthly allowance.
 
-No CLI? You can paste both files, in order, into the SQL Editor instead.
+- `20261222000000_analytics.sql` adds anonymous usage analytics:
+  - `analytics_events`, which anyone may insert into but nobody can read through the Data API;
+  - `analytics_admins`, the accounts allowed to see the report;
+  - `analytics_report()`, which the owner-only **#stats** page calls.
+
+No CLI? You can paste the files, in order, into the SQL Editor instead.
+
+### Seeing the usage stats
+
+The stats page is at `<your site>/#stats`. It is not linked from the navigation. To allow your account to read it, run this once in the SQL Editor:
+
+```sql
+insert into public.analytics_admins (user_id)
+select id from auth.users where email = 'you@example.com';
+```
+
+Opening the stats page also stops that browser from recording its own visits. To learn where visitors came from, add `?utm_source=<name>` to links you share, for example `https://<your site>/?utm_source=linkedin`.
 
 Access is enforced by Postgres row-level security, not by hiding rows in the UI. Keep the Supabase Data API limited to the tables you intend to expose.
 
@@ -122,3 +138,5 @@ Put the new version in the script URL and `sha384-<output>` in its `integrity` a
 ## Costs and privacy
 
 Hosted model APIs are usually usage-billed by their provider. The advisor function keeps the model key server-side, requires an authenticated user, limits input length, restricts the allowed web origin, and enforces monthly and per-minute quotas. A publishable key is expected in a browser; a secret/service-role key is never safe there.
+
+Usage analytics are first-party and anonymous. Each browser gets a random id, and no email, account id, IP address or typed text is stored; referrers are reduced to the site's host name. Nothing is recorded on local hosts, or in browsers that send Global Privacy Control or Do Not Track.

@@ -1,4 +1,5 @@
 // Entry point: routing, rendering, event handling and auth wiring.
+import { optOut, track } from './analytics.js';
 import { technologies } from './data.js';
 import { checkGitHubEvidence } from './lib/evidence.js';
 import { safeHttpUrl } from './lib/html.js';
@@ -17,6 +18,7 @@ import { dashboard, roadmap, technologiesPage, technologyPage } from './views/le
 import { authDialog, deleteAccountDialog, importDialog } from './views/modals.js';
 import { progressPage } from './views/progress.js';
 import { innovationPage, projectPage, projectsPage } from './views/projects.js';
+import { statsPage } from './views/stats.js';
 import { advisorContext, advisorPage, jobAnalysisPage } from './views/tools.js';
 
 const app = document.getElementById('app');
@@ -32,7 +34,7 @@ if (window.top !== window.self && !LOCAL_HOSTS.includes(location.hostname)) {
 
 /* ---------- Routing ---------- */
 
-const APP_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation'];
+const APP_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation', 'stats'];
 
 const safeDecode = (value) => {
   try {
@@ -83,6 +85,13 @@ function handleAuthCallbackHash() {
   }
 }
 
+/** Record a page view for analytics: the page, and the technology, project, career or map focus it shows. */
+function trackPageView() {
+  if (['auth-callback', 'stats'].includes(state.page)) return;
+  const page = state.page === 'home' ? (store.getProfile() || state.user ? 'dashboard' : 'landing') : state.page;
+  track('page_view', { page, detail: state.tech || state.project || state.career || state.mapFocus });
+}
+
 /* ---------- Rendering ---------- */
 
 function view() {
@@ -103,6 +112,7 @@ function view() {
     case 'advisor': return advisorPage();
     case 'job-analysis': return jobAnalysisPage();
     case 'innovation': return innovationPage();
+    case 'stats': return statsPage();
     default: return dashboard();
   }
 }
@@ -191,6 +201,28 @@ function updateSyncLabel() {
 
 /* ---------- Supabase helpers ---------- */
 
+let statsRequest = 0;
+
+/** Load the owner-only usage report for #stats. The database decides who may read it. */
+async function loadStats() {
+  if (state.page !== 'stats') return;
+  if (!cloud || !state.user) {
+    state.stats = { ...state.stats, status: state.authPending ? 'loading' : 'signed-out', data: null };
+    return render();
+  }
+  const request = ++statsRequest;
+  state.stats = { ...state.stats, status: 'loading' };
+  render();
+  const { data, error } = await cloud.rpc('analytics_report', { p_days: state.stats.days });
+  if (request !== statsRequest) return;
+  if (error) state.stats = { ...state.stats, status: error.code === '42501' ? 'denied' : 'error', data: null };
+  else {
+    state.stats = { ...state.stats, status: 'ready', data };
+    optOut(); // the owner's own browsing should not count
+  }
+  if (state.page === 'stats') render();
+}
+
 /** Call an Edge Function and surface the function's own error message (e.g. the monthly limit). */
 async function invokeFunction(name, body) {
   const { data, error } = await cloud.functions.invoke(name, { body });
@@ -226,6 +258,7 @@ async function handleAuthEvent(event, session) {
       history.replaceState(null, '', `${location.pathname}#home`);
     }
     render();
+    loadStats();
     return;
   }
   if (state.user?.id === user.id) {
@@ -246,6 +279,7 @@ async function handleAuthEvent(event, session) {
   }
   if (['home', 'auth-callback'].includes(state.page)) history.replaceState(null, '', `${location.pathname}#dashboard`);
   render();
+  loadStats();
 }
 
 async function finishImport(useLocal) {
@@ -274,6 +308,7 @@ async function signOut() {
 
 function openAuth(mode) {
   state.authMode = mode;
+  if (mode === 'sign_up') track('sign_up_opened', { page: state.page });
   openModal(authDialog(mode));
 }
 
@@ -328,6 +363,7 @@ document.addEventListener('click', (event) => {
     }
     case 'set-career':
       store.updateProfile((profile) => ({ ...profile, targetCareer: element.dataset.targetCareer }));
+      track('career_set', { detail: element.dataset.targetCareer });
       render();
       toast('Target career saved');
       break;
@@ -337,9 +373,14 @@ document.addEventListener('click', (event) => {
       store.updateProgress((progress) => {
         progress.savedIdeas = action === 'save-idea' ? [...new Set([...progress.savedIdeas, id])] : progress.savedIdeas.filter((item) => item !== id);
       });
+      if (action === 'save-idea') track('idea_saved', { detail: id });
       render();
       break;
     }
+    case 'stats-days':
+      state.stats = { ...state.stats, days: Number(element.dataset.days) || 30 };
+      loadStats();
+      break;
     case 'reset': {
       const where = state.user ? 'on every device signed in to this account' : 'in this browser';
       if (!confirm(`Clear all learning progress, project records, saved ideas and job analyses ${where}?`)) break;
@@ -366,6 +407,7 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('[data-change="career"]')) {
     const targetCareer = event.target.value;
     store.updateProfile((profile) => ({ ...profile, targetCareer }));
+    track('career_set', { detail: targetCareer });
     render();
   }
 });
@@ -382,6 +424,7 @@ async function submitAuth(form) {
   const name = String(data.get('name') || '').trim() || 'Learner';
   if (!cloud) {
     store.updateProfile((profile) => ({ ...profile, name }));
+    track('local_start');
     closeModal({ restoreFocus: false });
     history.replaceState(null, '', `${location.pathname}#dashboard`);
     render();
@@ -397,6 +440,7 @@ async function submitAuth(form) {
     if (state.authMode === 'sign_in') {
       const { error } = await cloud.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      track('sign_in');
       closeModal({ restoreFocus: false });
       toast('Signed in. Loading your progress…');
     } else {
@@ -406,6 +450,7 @@ async function submitAuth(form) {
         options: { data: { full_name: name }, emailRedirectTo: `${location.origin}${location.pathname}` },
       });
       if (error) throw error;
+      track('sign_up', { detail: result.session ? 'signed in' : 'confirm email' });
       closeModal({ restoreFocus: false });
       toast(result.session ? 'Account created' : 'Check your email to confirm the account, then sign in');
     }
@@ -437,6 +482,7 @@ async function verifyGitHubLinks(form, links) {
     for (const link of links.filter(Boolean)) {
       const result = await checkGitHubEvidence(link);
       if (result.ok === false) {
+        track('evidence_rejected');
         toast(result.message);
         return { ok: false };
       }
@@ -466,6 +512,7 @@ async function submitSkill(form) {
   });
   // The earned patch stitches on from where the ring was, not from empty.
   if (status === 'demonstrated' && previous !== 'demonstrated') state.justEarned = { name, from: previous };
+  track('skill_saved', { page: name, detail: `${status}${evidence ? '+evidence' : ''}` });
   render();
   toast(savedMessage('Skill progress', check.note));
 }
@@ -482,6 +529,7 @@ async function submitProject(form) {
   store.updateProgress((progress) => {
     progress.projects[id] = { status: String(data.get('status')), repository, deployment, reflection: String(data.get('reflection') || '').trim().slice(0, 2000) };
   });
+  track('project_saved', { page: id, detail: `${String(data.get('status'))}${repository || deployment ? '+evidence' : ''}` });
   render();
   toast(savedMessage('Project record', check.note));
 }
@@ -497,6 +545,7 @@ function submitJob(form) {
   store.updateProgress((progress) => {
     progress.jobAnalyses = [analysis, ...progress.jobAnalyses].slice(0, 5);
   });
+  track('job_analysis', { detail: `${analysis.skills.length} skills matched` });
   render();
   toast('Role requirements mapped. Verify the original posting.');
 }
@@ -509,7 +558,9 @@ async function submitAdvisor(form) {
   try {
     const data = await invokeFunction('roadmap-advisor', { message, context: advisorContext() });
     state.advisorAnswer = data.answer || 'The advisor returned no text.';
+    track('advisor_asked', { detail: 'answered' });
   } catch (error) {
+    track('advisor_asked', { detail: 'failed' });
     toast(error.message);
   } finally {
     state.advisorLoading = false;
@@ -529,6 +580,7 @@ async function submitDelete(form) {
     submit.disabled = false;
     return;
   }
+  track('account_deleted');
   closeModal({ restoreFocus: false });
   await cloud.auth.signOut({ scope: 'local' });
   toast('Your account and saved data were deleted');
@@ -552,7 +604,9 @@ window.addEventListener('hashchange', () => {
   handleAuthCallbackHash();
   applyRoute();
   markExplored();
+  trackPageView();
   renderRoute();
+  loadStats();
 });
 
 /* ---------- Boot ---------- */
@@ -574,6 +628,7 @@ store.onChange((source) => {
 handleAuthCallbackHash();
 applyRoute();
 markExplored();
+trackPageView();
 render();
 
 if (cloud) {

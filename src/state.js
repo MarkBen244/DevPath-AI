@@ -14,5 +14,6 @@ export const state = {
   mapView: 'map', // map | list
   mapTiers: ['core', 'recommended', 'optional'], // tiers shown on the roadmap
   mapFocus: null, // technology id to bring into view on the map (#roadmap/<id>)
+  stats: { status: 'idle', days: 30, data: null }, // owner-only usage stats (#stats)
   justEarned: null, // { name, from }: the patch to play the "earned" animation once, and its status before the save
 };

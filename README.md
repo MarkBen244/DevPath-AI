@@ -41,9 +41,10 @@ DevPath answers three questions:
   - The AI advisor is rate limited per user, per minute and per month.
   - Stored data is checked when it loads, and a Content-Security-Policy limits where scripts can come from and where data can go.
   - A full audit, including a payload-injection test of every page, found and fixed one stored-XSS bug.
+- **Privacy-respecting analytics:** first-party and anonymous, stored in Supabase, with no third-party script. Each browser gets a random id; no emails, IP addresses or typed text are kept, and Global Privacy Control and Do Not Track are honoured. An owner-only stats page shows visitors, sources, a visit-to-evidence funnel and the most viewed topics.
 - **Sync that handles conflicts:** each saved record carries a version number. If two devices edit at once, the second save is rejected, the records are merged, and the save is retried.
 - **Accessibility:** a real link for every navigation, accessible dialogs and visible focus. With `prefers-reduced-motion`, the motion is removed but every state change stays visible.
-- **Tested:** Node's built-in test runner covers progress logic, merging, readiness, job matching, HTML escaping and roadmap data integrity. Every push runs the tests in GitHub Actions.
+- **Tested:** Node's built-in test runner covers progress logic, merging, readiness, job matching, HTML escaping, referrer handling and roadmap data integrity. Every push runs the tests in GitHub Actions.
 - **Design system:** documented in [DESIGN.md](DESIGN.md).
 
 **Stack:** JavaScript (ES modules), HTML, CSS, SVG · Supabase (Postgres, Auth, Edge Functions on Deno) · GitHub Pages · GitHub Actions
