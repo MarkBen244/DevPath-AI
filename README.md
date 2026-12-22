@@ -26,7 +26,7 @@ DevPath answers three questions:
 ## What's inside
 
 - **Interactive roadmap map:** an SVG thread drawn from the live layout. Hover or focus any topic to trace its full prerequisite chain. It has a stage index, tier filters and a list view, and you can link directly to any topic or stage.
-- **Evidence-based readiness:** for DevOps Engineer, Cloud Engineer and SRE, built from the same progress data.
+- **Evidence-based readiness:** for DevOps Engineer, Cloud Engineer and SRE, built from the same progress data. GitHub evidence links are checked with the GitHub API when saved: the repository must exist, be public and not be empty.
 - **Job analysis:** paste a job posting and DevPath maps the skills it mentions against your progress.
 - **AI roadmap advisor:** works with any OpenAI-compatible provider (Groq, OpenAI, Ollama and others), via a Supabase Edge Function.
 - **Local-first sync:** works fully offline in the browser. With an account, progress syncs across devices, and edits made on two devices are merged instead of overwritten.
@@ -123,7 +123,7 @@ src/
   map.js               map behaviour: draws the threads from the layout, arrival reveal, prerequisite tracing, stage index
   motion.js            entrance count-ups
   ui.js                toasts and accessible modal dialogs
-  lib/                 pure logic (tested): progress, merging, readiness, job matching, HTML escaping
+  lib/                 pure logic (tested): progress, merging, readiness, job matching, evidence link checks, HTML escaping
   views/               one module per area; each returns an HTML string
     map.js             the roadmap map and cloud fork, stage index, list, legend and controls
     patch.js           status roundel, readiness ring, icon set and the logo mark

@@ -1,5 +1,6 @@
 // Entry point: routing, rendering, event handling and auth wiring.
 import { technologies } from './data.js';
+import { checkGitHubEvidence } from './lib/evidence.js';
 import { safeHttpUrl } from './lib/html.js';
 import { matchJobSkills } from './lib/jobs.js';
 import { emptyProgress } from './lib/progress.js';
@@ -421,12 +422,44 @@ function linkField(data, name) {
   return safeHttpUrl(value) || null;
 }
 
-function submitSkill(form) {
+/**
+ * Check new GitHub links with GitHub before saving them as evidence. Links that did not change
+ * since the last save are not checked again. Resolves to { ok: false } when a link is not
+ * acceptable (the reason is shown and the save stops), otherwise to { ok: true, note }, where
+ * the note says a link could not be verified because GitHub did not answer.
+ */
+async function verifyGitHubLinks(form, links) {
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  submit.setAttribute('aria-busy', 'true');
+  try {
+    let note = '';
+    for (const link of links.filter(Boolean)) {
+      const result = await checkGitHubEvidence(link);
+      if (result.ok === false) {
+        toast(result.message);
+        return { ok: false };
+      }
+      if (result.ok === null) note = result.message;
+    }
+    return { ok: true, note };
+  } finally {
+    submit.disabled = false;
+    submit.removeAttribute('aria-busy');
+  }
+}
+
+const savedMessage = (what, note) => `${what} ${state.user ? 'saved and syncing' : 'saved in this browser'}${note ? `. ${note}` : ''}`;
+
+async function submitSkill(form) {
   const data = new FormData(form);
   const evidence = linkField(data, 'evidence');
   if (evidence === null) return toast('Evidence must be a full https:// link');
   const name = form.dataset.name;
   const status = String(data.get('status') || 'exploring');
+  const stored = store.getProgress().skills[name];
+  const check = await verifyGitHubLinks(form, [evidence !== stored?.evidence && evidence]);
+  if (!check.ok) return;
   const previous = store.getProgress().skills[name]?.status || 'not_started';
   store.updateProgress((progress) => {
     progress.skills[name] = { status, evidence, notes: String(data.get('notes') || '').trim().slice(0, 2000) };
@@ -434,20 +467,23 @@ function submitSkill(form) {
   // The earned patch stitches on from where the ring was, not from empty.
   if (status === 'demonstrated' && previous !== 'demonstrated') state.justEarned = { name, from: previous };
   render();
-  toast(state.user ? 'Skill progress saved and syncing' : 'Skill progress saved in this browser');
+  toast(savedMessage('Skill progress', check.note));
 }
 
-function submitProject(form) {
+async function submitProject(form) {
   const data = new FormData(form);
   const repository = linkField(data, 'repository');
   const deployment = linkField(data, 'deployment');
   if (repository === null || deployment === null) return toast('Links must be full https:// addresses');
   const id = form.dataset.projectId;
+  const stored = store.getProgress().projects[id];
+  const check = await verifyGitHubLinks(form, [repository !== stored?.repository && repository, deployment !== stored?.deployment && deployment]);
+  if (!check.ok) return;
   store.updateProgress((progress) => {
     progress.projects[id] = { status: String(data.get('status')), repository, deployment, reflection: String(data.get('reflection') || '').trim().slice(0, 2000) };
   });
   render();
-  toast(state.user ? 'Project record saved and syncing' : 'Project record saved in this browser');
+  toast(savedMessage('Project record', check.note));
 }
 
 function submitJob(form) {
