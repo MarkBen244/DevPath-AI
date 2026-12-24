@@ -23,6 +23,7 @@ export const PAGE_TITLES = {
   readiness: 'Role readiness',
   stats: 'Usage stats',
   'not-found': 'Page not found',
+  u: 'Public profile',
 };
 
 /** Which sidebar item to highlight for detail pages. */

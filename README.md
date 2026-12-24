@@ -25,8 +25,14 @@ DevPath answers three questions:
 
 ## What's inside
 
-- **Interactive roadmap map:** an SVG thread drawn from the live layout. Hover or focus any topic to trace its full prerequisite chain. It has a stage index, tier filters and a list view, and you can link directly to any topic or stage.
+- **Try it before signing up:** a readiness check on the home page. Pick a role, tick the skills you already use, and see how far you are, with "proven" kept separate from "you use".
+- **Interactive roadmap map:** an SVG thread drawn from the live layout. Hover or focus any topic to trace its full prerequisite chain; arrow keys move between topics. It has a stage index, tier filters and a list view, and you can link directly to any topic or stage.
+- **How to prove it:** every technology page lists two small builds that leave public evidence, and what a reviewer looks for.
 - **Evidence-based readiness:** for DevOps Engineer, Cloud Engineer and SRE, built from the same progress data. GitHub evidence links are checked with the GitHub API when saved: the repository must exist, be public and not be empty.
+- **Public profiles (opt-in):** a shareable page at `/u/?h=<handle>` listing only skills marked Demonstrated with an evidence link, each linked to the work. It is built live by a database function, so it can't claim more than the learner's saved progress. A README badge shows the count of proven skills.
+- **Progress card:** a 1200×630 image of your readiness and proven skills, drawn in the browser for LinkedIn or X posts.
+- **Weekly goal:** optional, with a streak that a paused week doesn't break. No leaderboards.
+- **Installable and offline:** a web app manifest and a network-first service worker.
 - **Job analysis:** paste a job posting and DevPath maps the skills it mentions against your progress.
 - **AI roadmap advisor:** works with any OpenAI-compatible provider (Groq, OpenAI, Ollama and others), via a Supabase Edge Function.
 - **Local-first sync:** works fully offline in the browser. With an account, progress syncs across devices, and edits made on two devices are merged instead of overwritten.

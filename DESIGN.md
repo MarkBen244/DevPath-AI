@@ -307,7 +307,7 @@ Earned patches sewn onto a piece of Sash Twill: a 12px-rounded twill panel with 
 Calm, firm and small-radiused. **Primary** is Sash Twill with white UI text (40px, 10px radius, 16px sides), lifting to Sash Twill Light on hover; **Outline** is white with a Line Strong frame, warming to Surface Two; **Danger** is Danger red; **Text** is bare. On the sash, Primary turns Bright Thread with Sash Deep text and Outline turns transparent with a 35% white frame. Large buttons are 48px, 12px radius, 22px sides. Active nudges down 1px; disabled is 60% opacity. Trailing arrows slide 3px on hover. A selected outline button (`is-on`) takes the Twill Soft ground.
 
 ### Chips and Tags
-**Tier tags** are 24px pills in 0.75rem/660: must-have is solid Sash Twill, good-to-have Twill Soft with Twill Edge, optional a dashed Line Strong outline, pick-one Thread Wash. **Filter chips** are 34px pills carrying a miniature tier frame; pressed shows a twill check and Surface Two ground, unpressed goes transparent with its sample at half opacity. **Skill chips** are 34px white pills with a roundel, hovering to an Ink Three frame. The **sample tag** ("Example progress") is a Thread Wash pill that marks any preview drawn from demo data; it is a label for synthetic progress, not a status. The **here tag** is the same pill reading "You are here".
+**Tier tags** are 24px pills in 0.75rem/660: must-have is solid Sash Twill, good-to-have Twill Soft with Twill Edge, optional a dashed Line Strong outline, pick-one Thread Wash. **Filter chips** are 34px pills carrying a miniature tier frame; pressed shows a twill check and Surface Two ground, unpressed goes transparent with its sample at half opacity. **Skill chips** are 34px white pills with a roundel, hovering to an Ink Three frame. The **here tag** is a Thread Wash pill reading "You are here".
 
 ### Inputs and Stitch Options
 Inputs are 42px, white, 1px Line Strong, 10px radius, darkening to Ink Three on hover; focus is a 2px Focus Blue outline at 1px offset; invalid (after interaction) turns the frame Danger. Recording status uses **stitch options**: full-width 10px-rounded rows, each with its roundel, a name and a one-line meaning; the checked row takes a Twill frame, an inset twill hairline and the Twill Wash ground.
@@ -320,6 +320,21 @@ White, 1px Line, 14px radius, Rest shadow, 20px by 22px padding (18px by 16px on
 
 ### Dialogs and Toasts
 Dialogs are 440px white sheets, 16px radius, 28px padding, over a 55% deep-green scrim (`rgb(14 27 20 / 0.55)`), rising 10px into place. Toasts are Sash Deep slips, 11px radius, at the bottom centre.
+
+### Readiness Check (landing hero)
+The playable card that replaced the static map preview: a white 20px-rounded sheet on the sash hero with "How close are you?", a role segmented control, and the role's must-haves as **demo chips** (40px pills with a 22px roundel; pressed takes the Thread Soft ground and a Thread frame, and the roundel stitches to practising in 560ms). Two meters sit under them: **You use** is a gold run on the dashed thread; **Proven** is a Twill run that stays at 0, because ticks are never evidence. The verdict sentence names the next step. The save button stays disabled until something is ticked. On phones the role control takes its own full-width row so no label breaks inside a segment.
+
+### How to Prove It
+On every technology page, after "What to learn": a white panel with a 1.5px dashed Thread Edge frame (a patch not yet earned), two numbered builds and a hairline-separated "What a reviewer looks for" line. Content lives in `src/proof.js`.
+
+### Weekly Goal
+A full-width panel on the overview: "This week", "n of goal steps" with a stitch bar, and the streak in words beside it. Off until the learner picks 1, 2, 3 or 5 steps a week; settings, Pause this week and Turn the goal off sit in a disclosure that stays open across re-renders. No leaderboards, ever.
+
+### Public Profile
+`/u/?h=handle`: a sash top bar with the logo and "Make your own", then a 760px column on Stone Ground: the name at display size, the handle and start month in Ink Three, a readiness panel for the target role, and **proven skill cards** (white, 1px Line, a 32px demonstrated roundel with the evidence link under the name, ellipsised). The footnote says DevPath doesn't grade the work. Only skills with an https evidence link appear.
+
+### Progress Card
+A 1200×630 PNG drawn on a canvas in the browser: Sash Twill ground, a dashed Bright Thread border inset 28px, "DevPath" in Bright Thread, the name in 800 weight, the role, "n of 15 core requirements backed by evidence" over a gold-on-dashed stitch bar, then up to two rows of twill patches with gold rims for evidence-backed skills ("+n more" after them). Nothing is uploaded.
 
 ## Do's and Don'ts
 

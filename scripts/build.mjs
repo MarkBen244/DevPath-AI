@@ -26,7 +26,7 @@ const BASE = getBase();
 const CONCURRENCY = 4;
 
 /** Files the site needs at runtime. Everything else in the repo stays out of the build. */
-const SITE_FILES = ['styles.css', 'supabase-config.js', 'src', 'assets'];
+const SITE_FILES = ['styles.css', 'supabase-config.js', 'src', 'assets', 'manifest.webmanifest', 'sw.js'];
 
 function findBrowser() {
   const candidates = [

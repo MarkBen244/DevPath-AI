@@ -2281,6 +2281,44 @@ main {
   font-weight: 700;
 }
 
+/* How to prove it: a patch not yet earned, so its edge is the dashed thread. */
+.proof-section {
+  padding: 20px 22px;
+  border: 1.5px dashed var(--thread-edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.proof-section > p:first-of-type {
+  margin-top: 0;
+  color: var(--ink-2);
+}
+
+.proof-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 1.3rem;
+  color: var(--ink);
+}
+
+.proof-list li::marker {
+  color: var(--thread-ink);
+  font-weight: 700;
+}
+
+.proof-check {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.proof-check strong {
+  color: var(--ink);
+}
+
 .ref-list {
   display: grid;
   gap: 8px;
@@ -4181,5 +4219,272 @@ textarea {
   ::view-transition-old(main-content),
   ::view-transition-new(main-content) {
     animation: none;
+  }
+}
+
+/* ---------- Sharing: progress card and public profile controls (My progress) ---------- */
+
+.share-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 28px;
+}
+
+.share-grid h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.share-grid .muted {
+  margin: 0 0 14px;
+}
+
+.stack-form {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+}
+
+.stack-form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+
+.share-live {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.share-edit {
+  margin-top: 16px;
+}
+
+.share-edit summary {
+  width: fit-content;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.share-edit[open] summary {
+  margin-bottom: 14px;
+}
+
+/* ---------- Public profile (/u/?h=) ---------- */
+
+.profile-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 56px 24px 40px;
+}
+
+.profile-head h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.profile-handle {
+  margin: 10px 0 0;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+}
+
+.profile-head .lede {
+  margin-top: 18px;
+}
+
+.profile-role {
+  margin-top: 28px;
+}
+
+.profile-role h2 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+.profile-role p {
+  margin: 0;
+}
+
+.profile-section {
+  margin-top: 36px;
+}
+
+.profile-section h2 {
+  margin: 0 0 14px;
+  font-size: 1.25rem;
+}
+
+.proof-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proof-skills li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.proof-skills li > div {
+  display: grid;
+  min-width: 0;
+}
+
+.proof-skill-name {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.proof-skill-name:hover {
+  text-decoration: underline;
+}
+
+.proof-skills .ext-link {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proof-projects {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proof-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 2px;
+  font-size: 0.875rem;
+}
+
+.profile-note {
+  margin-top: 36px;
+}
+
+.profile-message {
+  padding: 40px 0;
+}
+
+.profile-message h1 {
+  margin: 0 0 12px;
+  font-size: 2rem;
+}
+
+.profile-message .lede {
+  margin-bottom: 24px;
+}
+
+.profile-foot {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-3);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 760px) {
+  .share-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-main {
+    padding-top: 36px;
+  }
+}
+
+.earned-share {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--thread-soft);
+  font-size: 0.9375rem;
+}
+
+/* ---------- Weekly goal (overview) ---------- */
+
+.week-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 20px;
+}
+
+.week-text h2 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+.week-text p {
+  margin: 0;
+}
+
+.week-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.week-streak {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.week-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+}
+
+.week-more {
+  grid-column: 1 / -1;
+}
+
+.week-more summary {
+  width: fit-content;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.week-more[open] summary {
+  margin-bottom: 12px;
+}
+
+.week-more .muted {
+  margin: 10px 0;
+}
+
+@media (max-width: 760px) {
+  .week-panel {
+    grid-template-columns: 1fr;
   }
 }

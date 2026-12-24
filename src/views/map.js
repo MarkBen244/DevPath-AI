@@ -134,7 +134,7 @@ export function roadmapMap(progress, tiers, { only = null, label = 'Roadmap stag
       </li>`;
     })
     .join('');
-  return `<div class="map-wrap"><svg class="map-threads" aria-hidden="true" focusable="false"></svg><ol class="map" aria-label="${esc(label)}">${stageItems}</ol></div>`;
+  return `<div class="map-wrap"><svg class="map-threads" aria-hidden="true" focusable="false"></svg><p class="visually-hidden" id="map-keys">Arrow keys move between technologies; Home and End jump to the first and last.</p><ol class="map" aria-label="${esc(label)}" aria-describedby="map-keys">${stageItems}</ol></div>`;
 }
 
 /**

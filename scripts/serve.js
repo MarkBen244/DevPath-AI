@@ -24,6 +24,7 @@ const types = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 };
 const blocked = [/^\.git(\/|$)/, /^_site(\/|$)/, /^research_notes(\/|$)/, /^reports(\/|$)/, /^\.impeccable(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
 
@@ -63,7 +64,9 @@ createServer(async (request, response) => {
   }
   const html = { ...securityHeaders, 'Content-Type': types['.html'], 'Cache-Control': 'no-store' };
   try {
-    const body = await readFile(file);
+    let body = await readFile(file);
+    // The source index.html at the site root gets absolute asset URLs too, like every built page.
+    if (!process.env.SITE_DIR && relative === 'index.html') body = absolutizeAssets(body.toString('utf8'), base);
     response.writeHead(200, { ...securityHeaders, 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     response.end(body);
   } catch {

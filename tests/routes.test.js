@@ -30,11 +30,18 @@ describe('parseRoute', () => {
     setBase('/DevPath-AI/');
     assert.equal(parseRoute('/DevPath-AI/').page, 'home');
     assert.equal(parseRoute('/DevPath-AI').page, 'home');
-    assert.deepEqual(parseRoute('/DevPath-AI/tech/git-github/'), { page: 'tech', tech: 'Git & GitHub', project: null, career: null, mapFocus: null });
+    assert.deepEqual(parseRoute('/DevPath-AI/tech/git-github/'), { page: 'tech', tech: 'Git & GitHub', project: null, career: null, mapFocus: null, handle: null });
     assert.equal(parseRoute('/DevPath-AI/career/devops/').career, 'devops');
     assert.equal(parseRoute('/DevPath-AI/project/linux-server/').project, 'linux-server');
     assert.equal(parseRoute('/DevPath-AI/job-analysis/').page, 'job-analysis');
     assert.equal(parseRoute('/DevPath-AI/stats').page, 'stats');
+  });
+
+  it('reads a public profile handle, lower-cased', () => {
+    const route = parseRoute('/u/', '?h=Mark-Ben');
+    assert.equal(route.page, 'u');
+    assert.equal(route.handle, 'mark-ben');
+    assert.equal(parseRoute('/u/').handle, null);
   });
 
   it('reads the map focus from the query string', () => {
@@ -110,5 +117,37 @@ describe('pageMeta', async () => {
   it('clips at a word boundary', () => {
     assert.equal(clip('one two three', 9), 'one two…');
     assert.equal(clip('short', 9), 'short');
+  });
+});
+
+describe('how to prove it', async () => {
+  const { proofFor, proofIdeas } = await import('../src/proof.js');
+  it('gives every technology two builds and a reviewer check', () => {
+    for (const tech of technologies) {
+      const proof = proofFor(tech.name);
+      assert.ok(proof, `${tech.name} has no proof ideas`);
+      assert.equal(proof.builds.length, 2, tech.name);
+      for (const text of [...proof.builds, proof.check]) assert.ok(text.length >= 20 && text.length <= 220, `${tech.name}: ${text.length} chars`);
+    }
+  });
+  it('has no entries for names that are not on the roadmap', () => {
+    const names = new Set(technologies.map((tech) => tech.name));
+    for (const name of Object.keys(proofIdeas)) assert.ok(names.has(name), name);
+  });
+});
+
+describe('public profiles', async () => {
+  const { cleanHandle, profileProgress } = await import('../src/lib/profile-data.js');
+  const { roleReadiness } = await import('../src/lib/progress.js');
+  const { careers, projects } = await import('../src/data.js');
+  it('accepts only the handles the database accepts', () => {
+    assert.equal(cleanHandle(' Mark-Ben '), 'mark-ben');
+    for (const bad of ['ab', '-mark', 'mark-', 'mark ben', 'märk', 'a'.repeat(31), '<script>']) assert.equal(cleanHandle(bad), '', bad);
+  });
+  it('rebuilds progress so readiness counts only linked work', () => {
+    const career = careers[0];
+    const [first] = career.requirements;
+    const progress = profileProgress({ skills: [{ name: first, evidence: 'https://github.com/a/b' }], projects: [] });
+    assert.equal(roleReadiness(progress, projects, career).ready, 1);
   });
 });

@@ -1,4 +1,6 @@
 // Overview, roadmap, technology list and technology detail pages.
+import { proofFor } from '../proof.js';
+import { GOAL_CHOICES, weeklyStatus } from '../lib/streak.js';
 import { careers, choiceGroups, projects, stages, technologies } from '../data.js';
 import { careerHref, esc, externalLink, mapHref, pageHref, projectHref, techHref } from '../lib/html.js';
 import { STATUS_NAMES, chosenMember, currentTech, groupMembers, roleReadiness, skillStatus, stageIndexOf } from '../lib/progress.js';
@@ -24,6 +26,37 @@ export function sashStrip(progress, names) {
 /** Stitch bar: a stage's must-have progress as a run of thread. */
 const stitchBar = (percent, label) =>
   `<span class="stitch-bar" role="img" aria-label="${esc(label)}"><span style="--p:${percent}%"></span></span>`;
+
+/** The weekly goal: off until the learner picks one; a streak that a paused week doesn't break. */
+function weekPanel(progress, profile) {
+  const goal = GOAL_CHOICES.includes(profile.weeklyGoal) ? profile.weeklyGoal : 0;
+  const choices = (current) =>
+    GOAL_CHOICES.map((n) => `<button type="button" aria-pressed="${n === current}" data-action="set-goal" data-goal="${n}" data-focus-key="goal-${n}">${n}</button>`).join('');
+  const stepNote = 'A step is moving a skill up a level, adding evidence, or moving a project forward.';
+  if (!goal) {
+    return `<section class="panel week-panel" aria-labelledby="week-title">
+      <div class="week-text"><h2 id="week-title">A weekly goal</h2><p class="muted">Steady weeks beat long weekends. ${stepNote}</p></div>
+      <div class="week-set"><span id="goal-label">Steps a week</span><div class="segmented" role="group" aria-labelledby="goal-label">${choices(0)}</div></div>
+    </section>`;
+  }
+  const week = weeklyStatus(progress, goal);
+  const shown = Math.min(week.steps, goal);
+  const line = week.paused
+    ? 'This week is paused. Your streak is safe.'
+    : week.met
+      ? `Goal met this week${week.steps > goal ? ` with ${week.steps} steps` : ''}.`
+      : `${goal - week.steps} more ${goal - week.steps === 1 ? 'step' : 'steps'} to meet this week’s goal.`;
+  const streak = week.streak ? `<strong>${week.streak}-week</strong> streak` : 'No streak yet';
+  return `<section class="panel week-panel" aria-labelledby="week-title">
+    <div class="week-text"><h2 id="week-title">This week</h2><p><strong>${week.steps} of ${goal}</strong> steps. ${line}</p></div>
+    <div class="week-meter">${stitchBar(Math.round((shown / goal) * 100), `${week.steps} of ${goal} steps this week`)}<span class="week-streak">${streak}</span></div>
+    <details class="week-more" data-keep="week"${state.openDetails.has('week') ? ' open' : ''}><summary>Goal settings</summary>
+      <div class="week-set"><span id="goal-label">Steps a week</span><div class="segmented" role="group" aria-labelledby="goal-label">${choices(goal)}</div></div>
+      <p class="muted">${stepNote}</p>
+      <div class="button-row"><button type="button" class="outline-btn" data-action="pause-week" data-paused="${week.paused ? 'false' : 'true'}">${week.paused ? 'Resume this week' : 'Pause this week'}</button><button type="button" class="text-btn" data-action="set-goal" data-goal="0">Turn the goal off</button></div>
+    </details>
+  </section>`;
+}
 
 function nextStepCard(progress, next) {
   const group = groupMembers(next);
@@ -94,6 +127,7 @@ export function dashboard() {
         <p class="fine-print">Readiness only counts a skill when evidence is attached.</p>
       </section>
     </div>
+    ${weekPanel(progress, profile)}
     <div class="dash-grid">
       <section class="panel" aria-labelledby="stages-title">
         <div class="panel-head"><h2 id="stages-title">Stages</h2><a class="quiet-link" href="${pageHref('roadmap')}">Open the map${icon('arrow', 16)}</a></div>
@@ -173,8 +207,21 @@ function recordForm(tech, skill, { status, evidenced, earned = null }) {
       <button class="primary-btn" type="submit">Save progress</button>
       <p class="record-status">${recorded}<span>Recorded: <strong>${esc(statusName(status))}</strong>${evidenced ? ' with evidence' : ''}</span></p>
     </div>
+    ${earned && evidenced ? `<p class="earned-share" role="status"><strong>${esc(tech.name)} is proven.</strong> <a href="${pageHref('progress')}#share">Share your progress</a></p>` : ''}
     <p class="fine-print">${storageLabel()}. Readiness counts a skill once it is Demonstrated with an evidence link.</p>
   </form>`;
+}
+
+/** How to prove the skill: two small builds that leave public evidence, and what a reviewer checks. */
+function proofSection(tech) {
+  const proof = proofFor(tech.name);
+  if (!proof) return '';
+  return `<section class="tech-section proof-section" aria-labelledby="proof-title">
+    <h2 id="proof-title">How to prove it</h2>
+    <p>Build one of these and link the repository or deployment as your evidence.</p>
+    <ol class="proof-list">${proof.builds.map((build) => `<li>${esc(build)}</li>`).join('')}</ol>
+    <p class="proof-check"><strong>What a reviewer looks for:</strong> ${esc(proof.check)}</p>
+  </section>`;
 }
 
 function chipLink(progress, name) {
@@ -238,10 +285,11 @@ export function technologyPage(techName) {
       <div class="tech-main">
         <section class="tech-section"><h2>Why it matters</h2><p>${esc(tech.rationale)}</p></section>
         <section class="tech-section"><h2>What to learn</h2><ol class="topic-list">${tech.topics.map((topic) => `<li>${esc(topic)}</li>`).join('')}</ol></section>
+        ${proofSection(tech)}
         <section class="tech-section"><h2>Builds on</h2>${tech.prerequisites.length ? `<div class="chip-row">${tech.prerequisites.map((name) => chipLink(progress, name)).join('')}</div>` : '<p class="muted">Nothing earlier on the roadmap. A good place to start.</p>'}
           ${unlocks.length ? `<h3 class="sub-head">Opens the way to</h3><div class="chip-row">${unlocks.map((item) => chipLink(progress, item.name)).join('')}</div>` : ''}</section>
         <section class="tech-section"><h2>References</h2>${tech.resources.length ? `<ul class="ref-list">${tech.resources.map((resource) => `<li>${externalLink(resource.url, resource.label)}</li>`).join('')}</ul>` : '<p class="muted">No curated reference yet. Start with the official documentation and check it matches the version you use.</p>'}</section>
-        ${relatedProjects.length ? `<section class="tech-section"><h2>Prove it with a project</h2><ul class="ref-list">${relatedProjects.map((project) => `<li><a href="${projectHref(project.id)}">${esc(project.title)}</a><span class="muted"> · ${esc(project.level)}</span></li>`).join('')}</ul></section>` : ''}
+        ${relatedProjects.length ? `<section class="tech-section"><h2>Bigger projects that use it</h2><ul class="ref-list">${relatedProjects.map((project) => `<li><a href="${projectHref(project.id)}">${esc(project.title)}</a><span class="muted"> · ${esc(project.level)}</span></li>`).join('')}</ul></section>` : ''}
         ${relatedCareers.length ? `<section class="tech-section"><h2>Roles that ask for it</h2><div class="chip-row">${relatedCareers.map((career) => `<a class="skill-chip" href="${careerHref(career.id)}">${icon('careers', 16)}${esc(career.title)}</a>`).join('')}</div></section>` : ''}
       </div>
       <aside class="tech-aside" aria-labelledby="record-title"><div class="panel record-panel"><h2 id="record-title">Record your progress</h2>${recordForm(tech, skill, { status, evidenced, earned })}</div></aside>

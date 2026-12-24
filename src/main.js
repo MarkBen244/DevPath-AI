@@ -1,12 +1,14 @@
 // Entry point: routing, rendering, event handling and auth wiring.
 import { optOut, track } from './analytics.js';
-import { technologies } from './data.js';
+import { measureVitals } from './vitals.js';
+import { projects, technologies } from './data.js';
 import { checkGitHubEvidence } from './lib/evidence.js';
 import { safeHttpUrl } from './lib/html.js';
 import { pageMeta } from './lib/meta.js';
 import { getBase, legacyHashPath, pageHref, parseRoute, setBase } from './lib/routes.js';
 import { matchJobSkills } from './lib/jobs.js';
-import { emptyProgress } from './lib/progress.js';
+import { STATUS_RANK, emptyProgress, roleReadiness, skillStatus } from './lib/progress.js';
+import { isProjectStep, isSkillStep, recordStep, setWeekPaused } from './lib/streak.js';
 import { state } from './state.js';
 import * as store from './store.js';
 import { cloud, configureSync, createAccountState, displayName, endSession, flush, startSession } from './sync.js';
@@ -15,13 +17,16 @@ import { playEntrance } from './motion.js';
 import { closeModal, isModalOpen, openModal, toast } from './ui.js';
 import { careerPage, careersPage, readinessPage } from './views/careers.js';
 import { authCallback, landing } from './views/landing.js';
-import { notFoundPage, syncLabel } from './views/layout.js';
+import { notFoundPage, syncLabel, targetCareer } from './views/layout.js';
 import { dashboard, roadmap, technologiesPage, technologyPage } from './views/learning.js';
 import { authDialog, deleteAccountDialog, importDialog } from './views/modals.js';
 import { progressPage } from './views/progress.js';
 import { innovationPage, projectPage, projectsPage } from './views/projects.js';
 import { applyDemo, demoCounts, demoLabel, demoState } from './views/readiness-check.js';
 import { statsPage } from './views/stats.js';
+import { skillState } from './views/patch.js';
+import { cleanHandle, profileUrl, publicProfilePage } from './views/profile.js';
+import { downloadProgressCard } from './lib/card.js';
 import { advisorContext, advisorPage, jobAnalysisPage } from './views/tools.js';
 
 const app = document.getElementById('app');
@@ -74,7 +79,7 @@ function onRouteChange() {
   markExplored();
   trackPageView();
   renderRoute();
-  loadStats();
+  loadRemote();
 }
 
 /** Go to a page inside the app without reloading. */
@@ -121,6 +126,7 @@ function handleAuthCallbackHash() {
 /** Record a page view for analytics: the page, and the technology, project, career or map focus it shows. */
 function trackPageView() {
   if (['auth-callback', 'stats'].includes(state.page)) return;
+  if (state.page === 'u') return track('page_view', { page: 'u' }); // not the handle: views of a person stay unrecorded
   const page = state.page === 'home' ? (store.getProfile() || state.user ? 'dashboard' : 'landing') : state.page;
   track('page_view', { page, detail: state.tech || state.project || state.career || state.mapFocus });
 }
@@ -147,6 +153,7 @@ function view() {
     case 'innovation': return innovationPage();
     case 'not-found': return notFoundPage();
     case 'stats': return statsPage();
+    case 'u': return publicProfilePage();
     default: return dashboard();
   }
 }
@@ -198,7 +205,9 @@ function render() {
     const drift = control ? control.getBoundingClientRect().top - anchor.top : 0;
     if (Math.abs(drift) >= 1) window.scrollBy(0, drift);
   } else if (lastRouteKey !== null) {
-    window.scrollTo(0, 0);
+    const target = location.hash.length > 1 && !authHashParams() ? document.getElementById(location.hash.slice(1)) : null;
+    if (target) target.scrollIntoView({ block: 'start' });
+    else window.scrollTo(0, 0);
     const heading = app.querySelector('main h1');
     if (heading && !isModalOpen() && !state.mapFocus) {
       heading.setAttribute('tabindex', '-1');
@@ -248,14 +257,121 @@ async function loadStats() {
   const request = ++statsRequest;
   state.stats = { ...state.stats, status: 'loading' };
   render();
-  const { data, error } = await cloud.rpc('analytics_report', { p_days: state.stats.days });
+  const [{ data, error }, vitals] = await Promise.all([
+    cloud.rpc('analytics_report', { p_days: state.stats.days }),
+    cloud.rpc('analytics_vitals', { p_days: state.stats.days }),
+  ]);
   if (request !== statsRequest) return;
   if (error) state.stats = { ...state.stats, status: error.code === '42501' ? 'denied' : 'error', data: null };
   else {
-    state.stats = { ...state.stats, status: 'ready', data };
+    state.stats = { ...state.stats, status: 'ready', data: { ...data, vitals: Array.isArray(vitals.data) ? vitals.data : [] } };
     optOut(); // the owner's own browsing should not count
   }
   if (state.page === 'stats') render();
+}
+
+/** Everything a page loads from the server after it renders. */
+function loadRemote() {
+  loadStats();
+  loadPublicProfile();
+  loadOwnProfile();
+}
+
+let profileRequest = 0;
+
+/** The profile shown at /u/?h=handle, from the public_profile() database function. */
+async function loadPublicProfile() {
+  if (state.page !== 'u') return;
+  const handle = cleanHandle(state.handle);
+  if (!cloud || !handle) {
+    state.publicProfile = { handle: handle || state.handle, status: 'missing', data: null };
+    return render();
+  }
+  if (state.publicProfile.handle === handle && state.publicProfile.status === 'ready') return;
+  const request = ++profileRequest;
+  state.publicProfile = { handle, status: 'loading', data: null };
+  render();
+  const { data, error } = await cloud.rpc('public_profile', { p_handle: handle });
+  if (request !== profileRequest) return;
+  state.publicProfile = { handle, status: error ? 'error' : data ? 'ready' : 'missing', data: error ? null : data };
+  if (state.page === 'u') render();
+}
+
+/** The signed-in learner's own public profile row, for the sharing controls on My progress. */
+async function loadOwnProfile(force = false) {
+  if (state.page !== 'progress' || !cloud || !state.user) return;
+  if (!force && state.ownProfile.userId === state.user.id && ['ready', 'loading'].includes(state.ownProfile.status)) return;
+  const userId = state.user.id;
+  state.ownProfile = { userId, status: 'loading', data: null };
+  const { data, error } = await cloud.from('public_profiles').select('handle,display_name').eq('user_id', userId).maybeSingle();
+  if (state.user?.id !== userId) return;
+  state.ownProfile = { userId, status: error ? 'error' : 'ready', data: error ? null : data };
+  if (state.page === 'progress') renderIfIdle();
+}
+
+async function submitPublicProfile(form) {
+  if (!cloud || !state.user) return toast('Sign in to publish a profile');
+  const values = new FormData(form);
+  const handle = cleanHandle(values.get('handle'));
+  const displayName = String(values.get('display_name') || '').trim().slice(0, 60);
+  if (!handle) return toast('Choose a handle of 3–30 lower-case letters, numbers or hyphens, starting and ending with a letter or number');
+  if (!displayName) return toast('Add the name to show on your profile');
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  const firstTime = !state.ownProfile.data;
+  const { data, error } = await cloud
+    .from('public_profiles')
+    .upsert({ user_id: state.user.id, handle, display_name: displayName }, { onConflict: 'user_id' })
+    .select('handle,display_name')
+    .single();
+  submit.disabled = false;
+  if (error) return toast(error.code === '23505' ? `@${handle} is taken. Try another handle.` : 'Couldn’t save your profile. Try again.');
+  state.ownProfile = { userId: state.user.id, status: 'ready', data };
+  state.publicProfile = { handle: null, status: 'idle', data: null };
+  if (firstTime) track('profile_published');
+  render();
+  toast(firstTime ? 'Your profile is live' : 'Profile updated');
+}
+
+async function unpublishProfile() {
+  if (!cloud || !state.user || !confirm('Unpublish your profile? The link will stop working, and your handle becomes free for others.')) return;
+  const { error } = await cloud.from('public_profiles').delete().eq('user_id', state.user.id);
+  if (error) return toast('Couldn’t unpublish. Try again.');
+  state.ownProfile = { userId: state.user.id, status: 'ready', data: null };
+  render();
+  toast('Profile unpublished');
+}
+
+/** The progress card for the learner's target role: only skills backed by evidence are shown as proven. */
+async function saveProgressCard() {
+  const profile = store.getProfile() || {};
+  const progress = store.getProgress();
+  const career = targetCareer(profile);
+  const readiness = roleReadiness(progress, projects, career);
+  const skills = technologies.filter((tech) => skillState(progress, projects, tech.name).evidenced && skillStatus(progress, tech.name) === 'demonstrated').map((tech) => tech.name);
+  const handle = state.ownProfile.data?.handle;
+  try {
+    await downloadProgressCard({
+      name: state.ownProfile.data?.display_name || profile.name || 'Learner',
+      role: career.title,
+      ready: readiness.ready,
+      total: readiness.total,
+      skills,
+      url: handle ? profileUrl(handle).replace(/^https?:\/\//, '') : `${location.host}${getBase()}`,
+    });
+    track('card_downloaded', { detail: `${career.id}:${readiness.ready}` });
+  } catch {
+    toast('Couldn’t create the image in this browser');
+  }
+}
+
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done || 'Copied');
+  } catch {
+    window.prompt('Copy this:', text);
+  }
 }
 
 /** Call an Edge Function and surface the function's own error message (e.g. the monthly limit). */
@@ -293,7 +409,7 @@ async function handleAuthEvent(event, session) {
       history.replaceState(null, '', pageHref('home'));
     }
     render();
-    loadStats();
+    loadRemote();
     return;
   }
   if (state.user?.id === user.id) {
@@ -314,7 +430,7 @@ async function handleAuthEvent(event, session) {
   }
   if (['home', 'auth-callback'].includes(state.page)) history.replaceState(null, '', pageHref('dashboard'));
   render();
-  loadStats();
+  loadRemote();
 }
 
 async function finishImport(useLocal) {
@@ -476,6 +592,30 @@ document.addEventListener('click', (event) => {
     case 'demo-save':
       saveDemo();
       break;
+    case 'set-goal': {
+      const goal = Number(element.dataset.goal) || 0;
+      store.updateProfile((profile) => ({ ...profile, weeklyGoal: goal }));
+      if (goal) track('goal_set', { detail: String(goal) });
+      render();
+      announce(goal ? `Weekly goal set to ${goal} ${goal === 1 ? 'step' : 'steps'}` : 'Weekly goal turned off');
+      break;
+    }
+    case 'pause-week': {
+      const paused = element.dataset.paused === 'true';
+      store.updateProgress((progress) => setWeekPaused(progress, paused));
+      render();
+      announce(paused ? 'This week is paused' : 'This week is resumed');
+      break;
+    }
+    case 'download-card':
+      saveProgressCard();
+      break;
+    case 'copy-text':
+      copyText(element.dataset.text, element.dataset.done);
+      break;
+    case 'unpublish-profile':
+      unpublishProfile();
+      break;
     case 'reset': {
       const where = state.user ? 'on every device signed in to this account' : 'in this browser';
       if (!confirm(`Clear all learning progress, project records, saved ideas and job analyses ${where}?`)) break;
@@ -604,7 +744,9 @@ async function submitSkill(form) {
   if (!check.ok) return;
   const previous = store.getProgress().skills[name]?.status || 'not_started';
   store.updateProgress((progress) => {
+    const before = progress.skills[name];
     progress.skills[name] = { status, evidence, notes: String(data.get('notes') || '').trim().slice(0, 2000) };
+    if (isSkillStep(STATUS_RANK, before, progress.skills[name])) recordStep(progress);
   });
   // The earned patch stitches on from where the ring was, not from empty.
   if (status === 'demonstrated' && previous !== 'demonstrated') state.justEarned = { name, from: previous };
@@ -623,7 +765,9 @@ async function submitProject(form) {
   const check = await verifyGitHubLinks(form, [repository !== stored?.repository && repository, deployment !== stored?.deployment && deployment]);
   if (!check.ok) return;
   store.updateProgress((progress) => {
+    const before = progress.projects[id];
     progress.projects[id] = { status: String(data.get('status')), repository, deployment, reflection: String(data.get('reflection') || '').trim().slice(0, 2000) };
+    if (isProjectStep(before, progress.projects[id])) recordStep(progress);
   });
   track('project_saved', { page: id, detail: `${String(data.get('status'))}${repository || deployment ? '+evidence' : ''}` });
   render();
@@ -688,13 +832,38 @@ document.addEventListener('submit', (event) => {
     'auth-form': submitAuth,
     'delete-form': submitDelete,
   };
-  const formHandlers = { skill: submitSkill, project: submitProject, job: submitJob, advisor: submitAdvisor };
+  const formHandlers = { skill: submitSkill, project: submitProject, job: submitJob, advisor: submitAdvisor, 'public-profile': submitPublicProfile };
   const handler = handlers[form.id] || formHandlers[form.dataset.form];
   if (!handler) return;
   event.preventDefault();
   lastControl = focusSelector(event.submitter || form.querySelector('[type="submit"]'));
   handler(form);
 });
+
+// On the roadmap map, arrow keys move between technologies in roadmap order (Tab still works too).
+document.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const current = event.target instanceof Element ? event.target.closest('.map .node-link, .map .group-head a') : null;
+  if (!current) return;
+  const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Home: 'first', End: 'last' };
+  const move = keys[event.key];
+  if (!move) return;
+  const links = [...app.querySelectorAll('.map .node-link, .map .group-head a')].filter((link) => !link.closest('[hidden]'));
+  const index = links.indexOf(current);
+  const target = move === 'first' ? links[0] : move === 'last' ? links.at(-1) : links[index + move];
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+  target.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+});
+
+// Remember which keepable <details> sections are open, so a re-render doesn't close them.
+document.addEventListener('toggle', (event) => {
+  const key = event.target instanceof HTMLDetailsElement ? event.target.dataset.keep : null;
+  if (!key) return;
+  if (event.target.open) state.openDetails.add(key);
+  else state.openDetails.delete(key);
+}, true);
 
 window.addEventListener('popstate', onRouteChange);
 // An old #route link pasted into the address bar, or a Supabase auth redirect, arrives as a hash change.
@@ -725,6 +894,14 @@ applyRoute();
 markExplored();
 trackPageView();
 render();
+loadPublicProfile();
+if (!navigator.userAgent.includes('DevPathPrerender')) {
+  measureVitals();
+  // Offline support and installing as an app. Not on local hosts, where a cached copy would hide edits.
+  if ('serviceWorker' in navigator && !LOCAL_HOSTS.includes(location.hostname)) {
+    window.addEventListener('load', () => navigator.serviceWorker.register(`${getBase()}sw.js`, { scope: getBase() }).catch(() => {}));
+  }
+}
 
 if (cloud) {
   state.authPending = true;

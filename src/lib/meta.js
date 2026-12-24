@@ -41,6 +41,7 @@ const PAGES = {
   innovation: { title: `Innovation explorer · ${SITE}` },
   stats: { title: `Usage stats · ${SITE}` },
   'not-found': { title: `Page not found · ${SITE}` },
+  u: { title: `Public profile · ${SITE}`, description: 'A DevOps learner’s proven skills on DevPath, each linked to the work that proves it.' },
   'auth-callback': { title: `Finishing sign-in · ${SITE}` },
 };
 
@@ -53,8 +54,8 @@ export function pageMeta(route) {
     const tech = technologies.find((item) => item.name === route.tech);
     if (tech) {
       return {
-        title: `${tech.name} for DevOps: what to learn and why · ${SITE}`,
-        description: clip(`${sentence(tech.summary)} ${tech.description}`),
+        title: `${tech.name} for DevOps: what to learn and how to prove it · ${SITE}`,
+        description: clip(`${sentence(tech.summary)} What to learn, and two small projects that prove your ${tech.name} skills to an employer.`),
         indexable: true,
         crumbs: [['Technologies', 'technologies'], [tech.name, null]],
       };
@@ -82,6 +83,8 @@ export function pageMeta(route) {
       };
     }
   }
+  const shown = route.page === 'u' && route.publicProfile?.status === 'ready' ? route.publicProfile.data : null;
+  if (shown) return { title: `${shown.name} (@${shown.handle}): proven DevOps skills · ${SITE}`, description: PAGES.u.description, indexable: false, crumbs: [] };
   const page = PAGES[route.page] || PAGES['not-found'];
   const indexable = ['home', 'roadmap', 'technologies', 'careers', 'projects'].includes(route.page);
   const label = { roadmap: 'Roadmap', technologies: 'Technologies', careers: 'Career paths', projects: 'Projects' }[route.page];

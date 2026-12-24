@@ -19,7 +19,20 @@ const ACTION_NAMES = {
   advisor_asked: 'Asked the AI advisor',
   idea_saved: 'Saved an innovation idea',
   account_deleted: 'Deleted their account',
+  demo_started: 'Tried the readiness check',
+  demo_saved: 'Saved the readiness check',
+  profile_published: 'Published a public profile',
+  card_downloaded: 'Downloaded a progress card',
+  goal_set: 'Set a weekly goal',
 };
+
+// Core Web Vitals thresholds (web.dev): [good up to, poor above]. CLS is stored × 1000.
+const VITALS = {
+  LCP: { name: 'Largest contentful paint', unit: (v) => `${(v / 1000).toFixed(1)} s`, good: 2500, poor: 4000 },
+  INP: { name: 'Interaction to next paint', unit: (v) => `${v} ms`, good: 200, poor: 500 },
+  CLS: { name: 'Cumulative layout shift', unit: (v) => (v / 1000).toFixed(2), good: 100, poor: 250 },
+};
+const rating = (metric, value) => (value <= VITALS[metric].good ? 'Good' : value <= VITALS[metric].poor ? 'Needs improvement' : 'Poor');
 
 const PAGE_NAMES = {
   landing: 'Landing page',
@@ -127,7 +140,8 @@ function report(data) {
       ${table('Where visitors came from', ['Source', 'Sessions'], data.sources.map((s) => [s.source, num(s.sessions)]), 'No visits yet.')}
       ${table('Most viewed pages', ['Page', 'Views', 'Visitors'], data.pages.map((p) => [PAGE_NAMES[p.page] || p.page, num(p.views), num(p.visitors)]), 'No page views yet.')}
       ${table('Most viewed technologies', ['Technology', 'Views'], data.topics.map((p) => [p.topic, num(p.views)]), 'No technology pages viewed yet.')}
-      ${table('What visitors did', ['Action', 'Times', 'Visitors'], data.actions.map((a) => [ACTION_NAMES[a.name] || a.name, num(a.count), num(a.visitors)]), 'No actions yet.')}
+      ${table('What visitors did', ['Action', 'Times', 'Visitors'], data.actions.filter((a) => a.name !== 'web_vital').map((a) => [ACTION_NAMES[a.name] || a.name, num(a.count), num(a.visitors)]), 'No actions yet.')}
+      ${table('Page speed for real visitors (75th percentile)', ['Measure', 'Device', 'Value', 'Rating', 'Visits'], (data.vitals || []).filter((v) => VITALS[v.metric]).map((v) => [VITALS[v.metric].name, v.device[0].toUpperCase() + v.device.slice(1), VITALS[v.metric].unit(v.p75), rating(v.metric, v.p75), num(v.samples)]), 'No speed measurements yet. They arrive as visitors leave their first page.')}
       ${table('Devices', ['Device', 'Visitors'], data.devices.map((d) => [d.device[0].toUpperCase() + d.device.slice(1), num(d.visitors)]), 'No visits yet.')}
     </div>
     <p class="muted stats-foot">Anonymous: each browser gets a random id. No emails, account ids, IP addresses or typed text are stored. Visitors with Do Not Track or Global Privacy Control are not counted, and neither is this browser.</p>`;

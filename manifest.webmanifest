@@ -1,0 +1,19 @@
+{
+  "name": "DevPath: the DevOps roadmap you prove",
+  "short_name": "DevPath",
+  "description": "A free DevOps roadmap from Linux to Kubernetes that only counts a skill once you can prove it.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef0eb",
+  "theme_color": "#1f3d2e",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Roadmap", "url": "roadmap/" },
+    { "name": "My progress", "url": "progress/" }
+  ]
+}

@@ -1,5 +1,6 @@
 // Pure progress logic: no DOM, no storage, no network. Covered by tests/progress.test.js.
 import { choiceGroups } from '../data.js';
+import { cleanWeeks, mergeWeeks } from './streak.js';
 
 export const STATUS_NAMES = {
   not_started: 'Not started',
@@ -23,7 +24,7 @@ const LIST_KEYS = ['savedIdeas', 'jobAnalyses'];
 const MAP_KEYS = ['skills', 'projects'];
 
 export function emptyProgress() {
-  return { skills: {}, projects: {}, savedIdeas: [], jobAnalyses: [], listStamps: {}, resetAt: 0 };
+  return { skills: {}, projects: {}, savedIdeas: [], jobAnalyses: [], listStamps: {}, resetAt: 0, weeks: {}, pausedWeeks: {} };
 }
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -78,6 +79,7 @@ export function normalizeProgress(raw) {
     }
   }
   progress.resetAt = Number.isFinite(source.resetAt) ? source.resetAt : 0;
+  Object.assign(progress, cleanWeeks(source));
   return progress;
 }
 
@@ -140,6 +142,7 @@ export function mergeProgress(localRaw, remoteRaw) {
     merged[key] = stamp >= merged.resetAt ? [...list] : [];
     if (stamp) merged.listStamps[key] = stamp;
   }
+  Object.assign(merged, mergeWeeks(local, remote, merged.resetAt));
   return merged;
 }
 

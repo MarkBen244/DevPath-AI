@@ -8,6 +8,7 @@ import { sashStrip } from './learning.js';
 import { frame, pageHeader, signedIn, storageLabel } from './layout.js';
 import { icon, skillState, roundel, statusName } from './patch.js';
 import { curriculumStats, stageProgress } from './map.js';
+import { shareSection } from './profile.js';
 
 export function progressPage() {
   const progress = store.getProgress();
@@ -43,9 +44,10 @@ export function progressPage() {
 
   return frame(`<div class="content">
     ${pageHeader('My progress', `${demonstrated} of ${technologies.length} technologies demonstrated, including ${stats.coreDone} of ${stats.coreTotal} must-haves. A Demonstrated status is your own assessment; readiness also checks for evidence.`, `<span class="panel-note">${storageLabel()}</span>`)}
-    <div class="panel progress-panel">${stageBlocks}</div>
+    <div class="panel progress-panel"><h2 class="visually-hidden">Progress by stage</h2>${stageBlocks}</div>
     <div class="panel-head section-block"><h2>Readiness by role</h2><a class="quiet-link" href="${pageHref('readiness')}">All roles${icon('arrow', 16)}</a></div>
     <div class="career-grid">${careerCards}</div>
+    ${shareSection(store.getProfile()?.name)}
     ${account}
   </div>`);
 }

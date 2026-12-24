@@ -27,13 +27,20 @@ npx supabase@latest db push --remote                         # or: npm run db:pu
 - `20261222000000_analytics.sql` adds anonymous usage analytics:
   - `analytics_events`, which anyone may insert into but nobody can read through the Data API;
   - `analytics_admins`, the accounts allowed to see the report;
-  - `analytics_report()`, which the owner-only **#stats** page calls.
+  - `analytics_report()`, which the owner-only **/stats/** page calls.
+
+- `20261224000000_analytics_demo_events.sql` allows the landing readiness check's two events.
+- `20261224000100_public_profiles.sql` adds opt-in public profiles:
+  - `public_profiles` (handle and display name only), which owners manage through row-level security and nobody else can read directly;
+  - `public_profile(handle)`, a security-definer function that builds the public view live from the learner's saved progress, returning only skills marked Demonstrated with an `https://` evidence link and completed projects with a link;
+  - `profile_badge(h)`, which returns shields.io endpoint JSON for the README badge.
+- `20261224000200_growth_events.sql` allows the sharing, weekly-goal and page-speed events, and adds `analytics_vitals()` for the speed table on the stats page.
 
 No CLI? You can paste the files, in order, into the SQL Editor instead.
 
 ### Seeing the usage stats
 
-The stats page is at `<your site>/#stats`. It is not linked from the navigation. To allow your account to read it, run this once in the SQL Editor:
+The stats page is at `<your site>/stats/`. It is not linked from the navigation. To allow your account to read it, run this once in the SQL Editor:
 
 ```sql
 insert into public.analytics_admins (user_id)

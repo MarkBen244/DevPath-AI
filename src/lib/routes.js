@@ -19,7 +19,7 @@ const projectIds = new Set(projects.map((project) => project.id));
 const careerIds = new Set(careers.map((career) => career.id));
 
 /** Pages with a fixed path. "home" is the site root. */
-export const STATIC_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation', 'stats'];
+export const STATIC_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation', 'stats', 'u'];
 
 export const pageHref = (page) => (page === 'home' ? base : `${base}${page}/`);
 
@@ -43,12 +43,12 @@ const decode = (value) => {
 };
 
 /**
- * What a URL shows: { page, tech, project, career, mapFocus }. tech is the technology's name, as the
+ * What a URL shows: { page, tech, project, career, mapFocus, handle }. tech is the technology's name, as the
  * rest of the app uses it. A path that matches nothing is page "not-found"; one outside the base is
  * treated as the home page (it can only happen on a misconfigured host).
  */
 export function parseRoute(pathname, search = '') {
-  const route = { page: 'home', tech: null, project: null, career: null, mapFocus: null };
+  const route = { page: 'home', tech: null, project: null, career: null, mapFocus: null, handle: null };
   if (!pathname.startsWith(base) && `${pathname}/` !== base) return route;
   const parts = pathname.slice(base.length).split('/').filter(Boolean).map(decode);
   if (parts.length === 0) return route;
@@ -65,6 +65,7 @@ export function parseRoute(pathname, search = '') {
     const focus = new URLSearchParams(search).get('focus');
     return { ...route, page: 'roadmap', mapFocus: focus ? focus.slice(0, 80) : null };
   }
+  if (first === 'u') return { ...route, page: 'u', handle: (new URLSearchParams(search).get('h') || '').trim().toLowerCase().slice(0, 30) || null };
   return { ...route, page: first };
 }
 
