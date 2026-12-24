@@ -1,6 +1,6 @@
 // Overview, roadmap, technology list and technology detail pages.
 import { careers, choiceGroups, projects, stages, technologies } from '../data.js';
-import { careerHref, esc, externalLink, mapHref, projectHref, techHref } from '../lib/html.js';
+import { careerHref, esc, externalLink, mapHref, pageHref, projectHref, techHref } from '../lib/html.js';
 import { STATUS_NAMES, chosenMember, currentTech, groupMembers, roleReadiness, skillStatus, stageIndexOf } from '../lib/progress.js';
 import { state } from '../state.js';
 import * as store from '../store.js';
@@ -96,7 +96,7 @@ export function dashboard() {
     </div>
     <div class="dash-grid">
       <section class="panel" aria-labelledby="stages-title">
-        <div class="panel-head"><h2 id="stages-title">Stages</h2><a class="quiet-link" href="#roadmap">Open the map${icon('arrow', 16)}</a></div>
+        <div class="panel-head"><h2 id="stages-title">Stages</h2><a class="quiet-link" href="${pageHref('roadmap')}">Open the map${icon('arrow', 16)}</a></div>
         <ol class="stage-rows">${stageRows}</ol>
       </section>
       <section class="panel earned-panel" aria-labelledby="sash-title">
@@ -197,7 +197,7 @@ function choicePage(group) {
       </article>`;
     })
     .join('');
-  return frame(`<div class="content">${backLink('#roadmap', 'Roadmap')}
+  return frame(`<div class="content">${backLink(pageHref('roadmap'), 'Roadmap')}
     <div class="tech-hero">
       <div class="tech-hero-mark">${roundel(status, { size: 64 })}</div>
       <div class="tech-hero-text">
@@ -214,7 +214,7 @@ function choicePage(group) {
 export function technologyPage(techName) {
   if (groupMembers(techName)) return choicePage(techName);
   const tech = byName.get(techName);
-  if (!tech) return frame(`<div class="content">${backLink('#roadmap', 'Roadmap')}<h1>Topic not found</h1><div class="empty-state"><div><strong>This topic isn’t on the roadmap.</strong><p>It may have been renamed. Browse the full list instead.</p><a class="quiet-link" href="#technologies">All technologies${icon('arrow', 16)}</a></div></div></div>`);
+  if (!tech) return frame(`<div class="content">${backLink(pageHref('roadmap'), 'Roadmap')}<h1>Topic not found</h1><div class="empty-state"><div><strong>This topic isn’t on the roadmap.</strong><p>It may have been renamed. Browse the full list instead.</p><a class="quiet-link" href="${pageHref('technologies')}">All technologies${icon('arrow', 16)}</a></div></div></div>`);
   const progress = store.getProgress();
   const skill = progress.skills[tech.name] || { status: 'exploring', evidence: '', notes: '' };
   const { status, evidenced } = skillState(progress, projects, tech.name);

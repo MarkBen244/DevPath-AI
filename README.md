@@ -33,7 +33,8 @@ DevPath answers three questions:
 
 ## Engineering highlights
 
-- **No framework, no build step.** Plain ES modules, HTML and CSS. Pages are built as HTML strings, with every dynamic value escaped.
+- **No framework.** Plain ES modules, HTML and CSS. Pages are built as HTML strings, with every dynamic value escaped. The source runs as-is; the only build step pre-renders it for search engines and link previews.
+- **Real URLs, pre-rendered.** Every page has its own path (`/tech/docker/`, `/career/sre/`). At deploy, a headless browser renders each of the 82 public pages to static HTML with its own title, description, canonical link and structured data, and writes the sitemap and a real 404 page. The app then takes over in place, with no layout shift.
 - **Security:**
   - Supabase row-level security limits every learner to their own data.
   - Secret keys exist only on the server, inside the Edge Functions.
@@ -44,7 +45,7 @@ DevPath answers three questions:
 - **Privacy-respecting analytics:** first-party and anonymous, stored in Supabase, with no third-party script. Each browser gets a random id; no emails, IP addresses or typed text are kept, and Global Privacy Control and Do Not Track are honoured. An owner-only stats page shows visitors, sources, a visit-to-evidence funnel and the most viewed topics.
 - **Sync that handles conflicts:** each saved record carries a version number. If two devices edit at once, the second save is rejected, the records are merged, and the save is retried.
 - **Accessibility:** a real link for every navigation, accessible dialogs and visible focus. With `prefers-reduced-motion`, the motion is removed but every state change stays visible.
-- **Tested:** Node's built-in test runner covers progress logic, merging, readiness, job matching, HTML escaping, referrer handling and roadmap data integrity. Every push runs the tests in GitHub Actions.
+- **Tested:** Node's built-in test runner covers progress logic, merging, readiness, job matching, routing, page metadata, HTML escaping, referrer handling and roadmap data integrity. Every push to `main` runs the tests, builds the site and deploys it to GitHub Pages with GitHub Actions.
 - **Design system:** documented in [DESIGN.md](DESIGN.md).
 
 **Stack:** JavaScript (ES modules), HTML, CSS, SVG · Supabase (Postgres, Auth, Edge Functions on Deno) · GitHub Pages · GitHub Actions
@@ -52,9 +53,19 @@ DevPath answers three questions:
 ## Run it locally
 
 ```sh
-npm start   # serve at http://127.0.0.1:5500 (Node 22+, no install step)
-npm test    # unit tests
+npm start      # serve the source at http://127.0.0.1:5500 (Node 22+, no install step)
+npm test       # unit tests
+npm run build  # pre-render the site into _site/ (needs Chrome or Edge; set CHROME_PATH if it isn't found)
 ```
+
+The app works under any base path. To try it exactly as GitHub Pages serves it:
+
+```sh
+BASE_PATH=DevPath-AI npm start                       # the source, at /DevPath-AI/
+SITE_DIR=_site BASE_PATH=DevPath-AI npm start        # the built site, with 404.html for unknown paths
+```
+
+Deploying: in the repository's Settings → Pages, set the source to **GitHub Actions**. [.github/workflows/pages.yml](.github/workflows/pages.yml) then tests, builds and publishes every push to `main`.
 
 Supabase setup, migrations and Edge Functions: see [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
 
@@ -76,7 +87,7 @@ AWS, Microsoft Azure and Google Cloud form one **choice group** ("Cloud provider
 
 ## The map
 
-`#roadmap` draws the stages down a spine, with each technology as a patch on either side:
+`/roadmap/` draws the stages down a spine, with each technology as a patch on either side:
 
 - A patch's frame shows its tier, and its stitched roundel shows the learner's status.
 - A must-have also carries a rim label with its state and how many later topics build on it ("Opens 4").
@@ -87,7 +98,7 @@ The page header shows readiness for the learner's target role beside the **Conti
 
 A stage index lists the 12 stages and marks the one in view. On wide screens it stays beside the map; on narrower screens it is a strip of stage marks. Choosing a stage moves along the map in place and keeps the filters.
 
-To link to one place on the map, use `#roadmap/<technology id>` or `#roadmap/stage-<n>` (stages count from 1). The map scrolls there and highlights it. A link shows every tier, so its target is always on the map.
+To link to one place on the map, use `/roadmap/?focus=<technology id>` or `/roadmap/?focus=stage-<n>` (stages count from 1). The map scrolls there and highlights it. A link shows every tier, so its target is always on the map.
 
 ## Motion
 
@@ -132,13 +143,14 @@ tests/                 node --test suites, including roadmap data integrity chec
 supabase/
   migrations/          database schema, applied with `supabase db push`
   functions/           roadmap-advisor, delete-account, and _shared helpers
-scripts/serve.js       dependency-free static server for local development
+scripts/serve.js       dependency-free static server for local development (BASE_PATH, SITE_DIR)
+scripts/build.mjs      pre-renders every public page into _site/, with sitemap.xml and 404.html
 ```
 
 ## Conventions
 
 - Views build HTML strings. Every dynamic value goes through `esc()` from `src/lib/html.js`.
-- Navigation uses real links (`#tech/<name>`, `#career/<id>`, `#project/<id>`, `#roadmap/<id>`, `#<page>`). Buttons are only for actions.
+- Navigation uses real links, built with the helpers in `src/lib/routes.js` (`/tech/<id>/`, `/career/<id>/`, `/project/<id>/`, `/roadmap/?focus=<id>`, `/<page>/`). Old `#…` links are converted on arrival. Buttons are only for actions.
 - Rendering never writes data. Writes happen in event handlers through `store.updateProgress()` / `store.updateProfile()`.
 - Content changes go in `src/data.js`. `npm test` checks that:
   - every reference resolves

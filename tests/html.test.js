@@ -27,8 +27,8 @@ describe('safeHttpUrl', () => {
 
 describe('links', () => {
   it('encodes route parameters', () => {
-    assert.equal(techHref('Git & GitHub'), '#tech/Git%20%26%20GitHub');
-    assert.equal(techHref('"><svg>'), '#tech/%22%3E%3Csvg%3E');
+    assert.equal(techHref('Git & GitHub'), '/tech/git-github/');
+    assert.equal(techHref('"><svg>'), '/tech/%22%3E%3Csvg%3E/');
   });
   it('escapes external link text and URL, and opens without leaking the opener', () => {
     const html = externalLink('https://x.example/?a="b"', '<b>Docs</b>');

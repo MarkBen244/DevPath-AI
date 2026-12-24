@@ -1,11 +1,18 @@
 // Minimal static file server for local development (no dependencies).
 // Usage: npm start  ->  http://127.0.0.1:5500  (set PORT to change)
+//   BASE_PATH=/DevPath-AI/  serves the site under that path, as GitHub Pages does.
+//   SITE_DIR=_site          serves the built site from `npm run build` instead of the source.
+// Page URLs such as /tech/docker/ have no file in the source tree; they get index.html, as the
+// pre-rendered build would give them their own copy.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { absolutizeAssets } from './html-paths.mjs';
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const root = process.env.SITE_DIR ? resolve(projectRoot, process.env.SITE_DIR) : projectRoot;
+const base = `/${String(process.env.BASE_PATH || '').replace(/^\/+|\/+$/g, '')}/`.replace('//', '/');
 const port = Number(process.env.PORT) || 5500;
 const host = process.env.HOST || '127.0.0.1';
 const types = {
@@ -18,7 +25,7 @@ const types = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
-const blocked = [/^\.git(\/|$)/, /^\.impeccable(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
+const blocked = [/^\.git(\/|$)/, /^_site(\/|$)/, /^research_notes(\/|$)/, /^reports(\/|$)/, /^\.impeccable(\/|$)/, /^node_modules\//, /^supabase\//, /^\.env/, /^scripts\//, /^tests\//, /^package(-lock)?\.json$/];
 
 // The same protections a production host should send. On GitHub Pages the CSP comes from the meta
 // tag in index.html and the frame check from src/main.js, because Pages cannot set headers.
@@ -39,17 +46,42 @@ createServer(async (request, response) => {
     response.writeHead(400, securityHeaders).end('Bad request');
     return;
   }
-  const relative = normalize(pathname === '/' ? 'index.html' : pathname.slice(1));
+  if (!pathname.startsWith(base)) {
+    if (`${pathname}/` === base) {
+      response.writeHead(301, { ...securityHeaders, Location: base }).end();
+      return;
+    }
+    response.writeHead(404, securityHeaders).end('Not found');
+    return;
+  }
+  const inSite = pathname.slice(base.length);
+  const relative = normalize(inSite === '' || inSite.endsWith('/') ? `${inSite}index.html` : inSite);
   const file = join(root, relative);
   if (!file.startsWith(root + sep) || blocked.some((pattern) => pattern.test(relative.replaceAll('\\', '/')))) {
     response.writeHead(404, securityHeaders).end('Not found');
     return;
   }
+  const html = { ...securityHeaders, 'Content-Type': types['.html'], 'Cache-Control': 'no-store' };
   try {
     const body = await readFile(file);
     response.writeHead(200, { ...securityHeaders, 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     response.end(body);
   } catch {
-    response.writeHead(404, securityHeaders).end('Not found');
+    // A page URL without its own file: the built site answers with its 404 page (like GitHub
+    // Pages); the source tree answers with the app, which routes on the URL.
+    if (extname(relative) && !relative.endsWith('index.html')) {
+      response.writeHead(404, securityHeaders).end('Not found');
+      return;
+    }
+    try {
+      if (process.env.SITE_DIR) {
+        response.writeHead(404, html).end(await readFile(join(root, '404.html')));
+      } else {
+        const page = absolutizeAssets(await readFile(join(root, 'index.html'), 'utf8'), base);
+        response.writeHead(200, html).end(page);
+      }
+    } catch {
+      response.writeHead(404, securityHeaders).end('Not found');
+    }
   }
-}).listen(port, host, () => console.log(`DevPath running at http://${host}:${port}`));
+}).listen(port, host, () => console.log(`DevPath running at http://${host}:${port}${base}`));

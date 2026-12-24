@@ -8,7 +8,7 @@ const closeButton = `<button type="button" class="icon-btn auth-close" data-acti
 
 export function authDialog(mode = 'sign_up') {
   if (!cloud) {
-    return `<form class="auth-box" id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title">${closeButton}${brand}
+    return `<form class="auth-box" id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title">${closeButton}${brand()}
       <h2 id="auth-title">Start your learning space.</h2>
       <p>Save your roadmap and progress in this browser. This local preview does not create a secure account.</p>
       <label for="learner-name">What should we call you?</label><input id="learner-name" name="name" placeholder="Your name" required maxlength="50" autocomplete="name" autofocus>
@@ -17,7 +17,7 @@ export function authDialog(mode = 'sign_up') {
     </form>`;
   }
   const signIn = mode === 'sign_in';
-  return `<form class="auth-box" id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title">${closeButton}${brand}
+  return `<form class="auth-box" id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title">${closeButton}${brand()}
     <h2 id="auth-title">${signIn ? 'Welcome back.' : 'Create your account.'}</h2>
     <p>Your account saves progress across devices.</p>
     <div class="auth-tabs" role="group" aria-label="Account action">

@@ -6,3 +6,4 @@ supabase/.branches/
 *.local
 test-results/
 .impeccable/
+_site/

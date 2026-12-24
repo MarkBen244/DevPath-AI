@@ -1,6 +1,6 @@
 // Project briefs and the innovation explorer.
 import { careers, innovationIdeas, projects } from '../data.js';
-import { careerHref, esc, externalLink, projectHref, techHref } from '../lib/html.js';
+import { careerHref, esc, externalLink, pageHref, projectHref, techHref } from '../lib/html.js';
 import { PROJECT_STATUS_NAMES } from '../lib/progress.js';
 import * as store from '../store.js';
 import { backLink, frame, pageHeader, storageLabel, targetCareer } from './layout.js';
@@ -40,7 +40,7 @@ export function projectPage(projectId) {
   const record = progress.projects[project.id] || { status: 'planned', repository: '', deployment: '', reflection: '' };
   const relatedCareers = careers.filter((career) => project.careers.includes(career.id));
   const option = (value, label) => `<option value="${value}" ${record.status === value ? 'selected' : ''}>${label}</option>`;
-  return frame(`<div class="content">${backLink('#projects', 'All projects')}
+  return frame(`<div class="content">${backLink(pageHref('projects'), 'All projects')}
     ${pageHeader(esc(project.title), esc(project.problem), `<span class="tier-tag tier-core">${esc(project.level)}</span>`)}
     <div class="tech-layout">
       <div class="tech-main">

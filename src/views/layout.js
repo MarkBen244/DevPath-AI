@@ -1,13 +1,14 @@
 // Shared page chrome: brand, the sash (sidebar), top bar, and small helpers used by several views.
 import { careers, projects, technologies } from '../data.js';
-import { esc, techHref } from '../lib/html.js';
+import { esc, pageHref, techHref } from '../lib/html.js';
 import { currentTech } from '../lib/progress.js';
 import { state } from '../state.js';
 import * as store from '../store.js';
 import { cloud } from '../sync.js';
 import { icon, logoMark } from './patch.js';
 
-export const brand = `<a class="brand" href="#home">${logoMark()}<span class="brand-word">DevPath</span></a>`;
+/** The logo link. A function, because page URLs depend on the base path set at start-up. */
+export const brand = () => `<a class="brand" href="${pageHref('home')}">${logoMark()}<span class="brand-word">DevPath</span></a>`;
 
 export const PAGE_TITLES = {
   dashboard: 'Overview',
@@ -21,6 +22,7 @@ export const PAGE_TITLES = {
   progress: 'My progress',
   readiness: 'Role readiness',
   stats: 'Usage stats',
+  'not-found': 'Page not found',
 };
 
 /** Which sidebar item to highlight for detail pages. */
@@ -50,13 +52,13 @@ export function syncLabel() {
 
 function navItem(page, label, iconName) {
   const current = state.page === page || NAV_PARENT[state.page] === page;
-  return `<a class="nav-item ${current ? 'active' : ''}" href="#${page}" ${current ? 'aria-current="page"' : ''}>${icon(iconName)}<span>${label}</span></a>`;
+  return `<a class="nav-item ${current ? 'active' : ''}" href="${pageHref(page)}" ${current ? 'aria-current="page"' : ''}>${icon(iconName)}<span>${label}</span></a>`;
 }
 
 function sidebar() {
   const name = store.getProfile()?.name || state.user?.user_metadata?.full_name || 'Learner';
   return `<aside class="sash" id="sidebar">
-    <div class="sash-top">${brand}</div>
+    <div class="sash-top">${brand()}</div>
     <nav class="sash-nav" aria-label="Main">
       <p class="nav-caption">Learn</p>
       ${navItem('dashboard', 'Overview', 'overview')}${navItem('roadmap', 'Roadmap', 'roadmap')}${navItem('technologies', 'Technologies', 'technologies')}${navItem('projects', 'Projects', 'projects')}
@@ -81,7 +83,7 @@ export function frame(content) {
       <header class="app-top">
         <div class="crumbs">
           <button class="icon-btn mobile-menu" data-action="menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button>
-          <a class="crumb-home" href="#dashboard">DevPath</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current" aria-current="page">${esc(pageTitle())}</span>
+          <a class="crumb-home" href="${pageHref('dashboard')}">DevPath</a><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current" aria-current="page">${esc(pageTitle())}</span>
         </div>
         <a class="continue-link" href="${techHref(next)}"><span class="continue-label">Next step</span><strong>${esc(next)}</strong>${icon('arrow', 16)}</a>
       </header>
@@ -96,3 +98,11 @@ export const pageHeader = (title, intro, aside = '') =>
 
 /** A back link with an icon. */
 export const backLink = (href, label) => `<a class="back-link" href="${href}">${icon('back', 16)}${label}</a>`;
+
+/** Shown for a URL that matches no page (GitHub Pages serves it from 404.html with a 404 status). */
+export function notFoundPage() {
+  return frame(`<div class="content">
+    ${pageHeader('Page not found', 'This address isn’t part of DevPath. It may have been mistyped, or the page may have moved.')}
+    <div class="button-row"><a class="primary-btn" href="${pageHref('roadmap')}">Open the roadmap${icon('arrow', 16)}</a><a class="outline-btn" href="${pageHref('technologies')}">Browse all technologies</a></div>
+  </div>`);
+}

@@ -3,6 +3,8 @@ import { optOut, track } from './analytics.js';
 import { technologies } from './data.js';
 import { checkGitHubEvidence } from './lib/evidence.js';
 import { safeHttpUrl } from './lib/html.js';
+import { pageMeta } from './lib/meta.js';
+import { getBase, legacyHashPath, pageHref, parseRoute, setBase } from './lib/routes.js';
 import { matchJobSkills } from './lib/jobs.js';
 import { emptyProgress } from './lib/progress.js';
 import { state } from './state.js';
@@ -13,15 +15,23 @@ import { playEntrance } from './motion.js';
 import { closeModal, isModalOpen, openModal, toast } from './ui.js';
 import { careerPage, careersPage, readinessPage } from './views/careers.js';
 import { authCallback, landing } from './views/landing.js';
-import { syncLabel } from './views/layout.js';
+import { notFoundPage, syncLabel } from './views/layout.js';
 import { dashboard, roadmap, technologiesPage, technologyPage } from './views/learning.js';
 import { authDialog, deleteAccountDialog, importDialog } from './views/modals.js';
 import { progressPage } from './views/progress.js';
 import { innovationPage, projectPage, projectsPage } from './views/projects.js';
+import { applyDemo, demoCounts, demoLabel, demoState } from './views/readiness-check.js';
 import { statsPage } from './views/stats.js';
 import { advisorContext, advisorPage, jobAnalysisPage } from './views/tools.js';
 
 const app = document.getElementById('app');
+// Pages pre-rendered at build time already show their content; the first render replaces it
+// with the same markup, so it skips the arrival motion instead of hiding and replaying it.
+let skipMotionOnce = app.hasAttribute('data-prerendered');
+app.removeAttribute('data-prerendered');
+
+// The site's base path: "/DevPath-AI/" on GitHub Pages, "/" locally. This file is <base>/src/main.js.
+setBase(new URL('../', import.meta.url).pathname);
 
 // Refuse to run inside another site's frame, so nobody can overlay the sign-in or delete-account
 // forms (clickjacking). GitHub Pages cannot send frame-ancestors or X-Frame-Options headers, so the
@@ -34,16 +44,6 @@ if (window.top !== window.self && !LOCAL_HOSTS.includes(location.hostname)) {
 
 /* ---------- Routing ---------- */
 
-const APP_PAGES = ['dashboard', 'roadmap', 'technologies', 'progress', 'careers', 'projects', 'readiness', 'advisor', 'job-analysis', 'innovation', 'stats'];
-
-const safeDecode = (value) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
 /** Supabase email links come back as #access_token=… or #error=…, which must not be read as app routes. */
 const authHashParams = () => {
   const raw = location.hash.slice(1);
@@ -51,22 +51,55 @@ const authHashParams = () => {
 };
 
 function applyRoute() {
-  const raw = location.hash.slice(1);
-  Object.assign(state, { tech: null, project: null, career: null, mapFocus: null });
-  if (authHashParams()) state.page = 'auth-callback';
-  else if (raw.startsWith('roadmap/')) {
-    // A deep link to a technology or stage on the map always shows the map with every tier.
-    Object.assign(state, { page: 'roadmap', mapFocus: safeDecode(raw.slice(8)), mapView: 'map' });
-    state.mapTiers = ['core', 'recommended', 'optional'];
+  if (authHashParams()) {
+    Object.assign(state, { page: 'auth-callback', tech: null, project: null, career: null, mapFocus: null });
+    return;
   }
-  else if (raw.startsWith('tech/')) Object.assign(state, { page: 'tech', tech: safeDecode(raw.slice(5)) });
-  else if (raw.startsWith('project/')) Object.assign(state, { page: 'project', project: safeDecode(raw.slice(8)) });
-  else if (raw.startsWith('career/')) Object.assign(state, { page: 'career', career: safeDecode(raw.slice(7)) });
-  else state.page = APP_PAGES.includes(raw) ? raw : 'home';
+  Object.assign(state, parseRoute(location.pathname, location.search));
+  // A deep link to a technology or stage on the map always shows the map with every tier.
+  if (state.page === 'roadmap' && state.mapFocus) Object.assign(state, { mapView: 'map', mapTiers: ['core', 'recommended', 'optional'] });
+}
+
+/** Links shared before pages had real URLs (#tech/Docker) are rewritten to their path, in place. */
+function upgradeLegacyHash() {
+  const path = legacyHashPath(location.hash);
+  if (path) history.replaceState(null, '', path);
+  return Boolean(path);
+}
+
+/** Everything that happens when the URL changes: from a link, Back/Forward, or code. */
+function onRouteChange() {
+  handleAuthCallbackHash();
+  applyRoute();
+  markExplored();
+  trackPageView();
+  renderRoute();
+  loadStats();
+}
+
+/** Go to a page inside the app without reloading. */
+function navigate(path, { replace = false } = {}) {
+  if (replace) history.replaceState(null, '', path);
+  else history.pushState(null, '', path);
+  onRouteChange();
+}
+
+/** Follow a plain click on a link to another DevPath page in place; anything else is left to the browser. */
+function followLink(event, link) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin || !url.pathname.startsWith(getBase())) return;
+  if (/\.[a-z0-9]+$/i.test(url.pathname)) return; // a file such as sitemap.xml, not a page
+  const target = url.pathname + url.search;
+  if (target === location.pathname + location.search && url.hash) return; // an anchor on this page
+  event.preventDefault();
+  if (target !== location.pathname + location.search || location.hash) navigate(target);
 }
 
 /** Opening a technology page records it as explored, once. This is an action on navigation, not a side effect of rendering. */
 function markExplored() {
+  if (navigator.userAgent.includes('DevPathPrerender')) return; // the build's snapshot is not a visit
   if (state.page !== 'tech' || !technologies.some((tech) => tech.name === state.tech)) return;
   if (store.getProgress().skills[state.tech]) return;
   store.updateProgress((progress) => {
@@ -80,7 +113,7 @@ function handleAuthCallbackHash() {
   const error = params.get('error_description') || params.get('error');
   if (error || !cloud) {
     toast(error ? `Sign-in link problem: ${error.replace(/\+/g, ' ')}` : 'Sign-in is not configured');
-    history.replaceState(null, '', `${location.pathname}#home`);
+    history.replaceState(null, '', pageHref('home'));
     applyRoute();
   }
 }
@@ -112,6 +145,7 @@ function view() {
     case 'advisor': return advisorPage();
     case 'job-analysis': return jobAnalysisPage();
     case 'innovation': return innovationPage();
+    case 'not-found': return notFoundPage();
     case 'stats': return statsPage();
     default: return dashboard();
   }
@@ -145,7 +179,7 @@ function anchorFor(selector) {
 
 function render() {
   applyRoute();
-  const routeKey = `${state.page}|${location.hash}`;
+  const routeKey = `${state.page}|${location.pathname}${location.search}`;
   const sameRoute = routeKey === lastRouteKey;
   const scrollY = window.scrollY;
   const focus = sameRoute ? focusSelector(document.activeElement) : null;
@@ -156,8 +190,7 @@ function render() {
   lastControl = null;
   app.innerHTML = view();
   state.justEarned = null;
-  const crumb = app.querySelector('.crumbs [aria-current]');
-  document.title = crumb ? `${crumb.textContent} · DevPath` : 'DevPath · earn every skill on the way to DevOps';
+  document.title = pageMeta(state).title;
   if (sameRoute) {
     window.scrollTo(0, scrollY);
     if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
@@ -173,8 +206,10 @@ function render() {
     }
   }
   // Motion plays on arrival at a route, never on a same-route re-render.
-  mountMap(app, { animate: !sameRoute, focusId: sameRoute ? null : state.mapFocus });
-  if (!sameRoute) playEntrance(app);
+  const animate = !sameRoute && !skipMotionOnce;
+  skipMotionOnce = false;
+  mountMap(app, { animate, focusId: sameRoute ? null : state.mapFocus });
+  if (animate) playEntrance(app);
   lastRouteKey = routeKey;
 }
 
@@ -251,11 +286,11 @@ async function handleAuthEvent(event, session) {
       endSession();
       Object.assign(state, { syncStatus: 'idle', advisorAnswer: '', advisorQuestion: '' });
       closeModal({ restoreFocus: false });
-      if (location.hash && location.hash !== '#home') history.replaceState(null, '', `${location.pathname}#home`);
+      if (location.pathname !== getBase() || location.hash) history.replaceState(null, '', pageHref('home'));
     }
     if (state.page === 'auth-callback') {
       toast('That sign-in link is invalid or has expired. Please sign in again.');
-      history.replaceState(null, '', `${location.pathname}#home`);
+      history.replaceState(null, '', pageHref('home'));
     }
     render();
     loadStats();
@@ -277,7 +312,7 @@ async function handleAuthEvent(event, session) {
   } else if (result.status === 'error') {
     toast('Could not load your cloud progress. Showing this device’s copy for now.');
   }
-  if (['home', 'auth-callback'].includes(state.page)) history.replaceState(null, '', `${location.pathname}#dashboard`);
+  if (['home', 'auth-callback'].includes(state.page)) history.replaceState(null, '', pageHref('dashboard'));
   render();
   loadStats();
 }
@@ -302,6 +337,27 @@ async function signOut() {
   if (!synced && store.readSyncMeta().dirty && !confirm('Some changes have not reached the cloud yet and will be lost if you sign out now. Sign out anyway?')) return;
   const { error } = await cloud.auth.signOut();
   if (error) await cloud.auth.signOut({ scope: 'local' });
+}
+
+/** A short message for screen readers, in a live region that stays on the page across renders. */
+function announce(message) {
+  const region = document.getElementById('sr-status');
+  if (!region) return;
+  region.textContent = '';
+  requestAnimationFrame(() => (region.textContent = message));
+}
+
+/** The landing readiness check: save the visitor's ticks as real progress and open their overview. */
+function saveDemo() {
+  const demo = demoState();
+  const { career, known } = demoCounts(demo);
+  if (!known) return;
+  store.updateProgress((progress) => applyDemo(progress, demo));
+  store.updateProfile((profile) => ({ ...profile, name: profile?.name || 'Learner', targetCareer: career.id }));
+  track('demo_saved', { detail: `${career.id}:${known}` });
+  state.demo = null;
+  navigate(pageHref('dashboard'));
+  toast('Saved in this browser. Attach proof to a skill to count it toward readiness.');
 }
 
 /* ---------- Events ---------- */
@@ -381,6 +437,45 @@ document.addEventListener('click', (event) => {
       state.stats = { ...state.stats, days: Number(element.dataset.days) || 30 };
       loadStats();
       break;
+    case 'demo-career': {
+      const demo = demoState();
+      if (demo.career === element.dataset.career) break;
+      demo.from = demoCounts(demo).percent;
+      demo.career = element.dataset.career;
+      demo.justToggled = null;
+      render();
+      const counts = demoCounts(demo);
+      announce(`${counts.career.title}: you use ${counts.known} of ${counts.total} must-haves.`);
+      break;
+    }
+    case 'demo-toggle': {
+      const demo = demoState();
+      const name = element.dataset.skill;
+      demo.from = demoCounts(demo).percent;
+      const ticked = !demo.known.includes(name);
+      demo.known = ticked ? [...demo.known, name] : demo.known.filter((item) => item !== name);
+      demo.justToggled = name;
+      if (!demo.started) {
+        demo.started = true;
+        track('demo_started', { detail: demo.career });
+      }
+      render();
+      const counts = demoCounts(demo);
+      announce(`${demoLabel(name)} ${ticked ? 'ticked' : 'unticked'}. You use ${counts.known} of ${counts.total}. Proven: 0.`);
+      break;
+    }
+    case 'demo-pick': {
+      const demo = demoState();
+      demo.picks = { ...demo.picks, [element.dataset.group]: element.dataset.member };
+      demo.justToggled = null;
+      demo.from = demoCounts(demo).percent;
+      render();
+      announce(`${element.dataset.member} chosen.`);
+      break;
+    }
+    case 'demo-save':
+      saveDemo();
+      break;
     case 'reset': {
       const where = state.user ? 'on every device signed in to this account' : 'in this browser';
       if (!confirm(`Clear all learning progress, project records, saved ideas and job analyses ${where}?`)) break;
@@ -401,6 +496,7 @@ document.addEventListener('click', (event) => {
     default:
       break;
   }
+  if (!action && element.tagName === 'A') followLink(event, element);
 });
 
 document.addEventListener('change', (event) => {
@@ -426,7 +522,7 @@ async function submitAuth(form) {
     store.updateProfile((profile) => ({ ...profile, name }));
     track('local_start');
     closeModal({ restoreFocus: false });
-    history.replaceState(null, '', `${location.pathname}#dashboard`);
+    history.replaceState(null, '', pageHref('dashboard'));
     render();
     toast(`Your learning space is ready, ${name.split(' ')[0]}`);
     return;
@@ -447,7 +543,7 @@ async function submitAuth(form) {
       const { data: result, error } = await cloud.auth.signUp({
         email,
         password,
-        options: { data: { full_name: name }, emailRedirectTo: `${location.origin}${location.pathname}` },
+        options: { data: { full_name: name }, emailRedirectTo: `${location.origin}${getBase()}` },
       });
       if (error) throw error;
       track('sign_up', { detail: result.session ? 'signed in' : 'confirm email' });
@@ -600,13 +696,11 @@ document.addEventListener('submit', (event) => {
   handler(form);
 });
 
+window.addEventListener('popstate', onRouteChange);
+// An old #route link pasted into the address bar, or a Supabase auth redirect, arrives as a hash change.
 window.addEventListener('hashchange', () => {
-  handleAuthCallbackHash();
-  applyRoute();
-  markExplored();
-  trackPageView();
-  renderRoute();
-  loadStats();
+  upgradeLegacyHash();
+  onRouteChange();
 });
 
 /* ---------- Boot ---------- */
@@ -625,6 +719,7 @@ store.onChange((source) => {
   if (source !== 'local') renderIfIdle();
 });
 
+upgradeLegacyHash();
 handleAuthCallbackHash();
 applyRoute();
 markExplored();

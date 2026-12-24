@@ -3172,50 +3172,162 @@ textarea {
   font-size: 0.875rem;
 }
 
-.hero-map {
-  margin: 0;
-  padding: 18px 18px 6px;
+/* Readiness check: the landing hero's playable first session. A white work surface on the sash;
+   ticked must-haves stitch their ring closed in gold; "Proven" stays at zero until real evidence. */
+.readiness-check {
+  padding: 24px 26px 22px;
   border-radius: 20px;
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 30px 70px -30px rgb(0 0 0 / 0.55);
 }
 
-.hero-map figcaption {
+.check-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.check-head h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+}
+
+.check-roles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--ink-3);
   font-size: 0.8125rem;
 }
 
-.sample-tag {
-  padding: 2px 9px;
-  border: 1px solid var(--thread-edge);
+.check-ask {
+  margin: 16px 0 12px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.demo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--thread-soft);
-  color: var(--thread-ink);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.hero-map .map-wrap {
-  --spine-col: 56px;
-  --node-width: 250px;
-  padding-bottom: 12px;
-}
-
-.hero-map .map {
-  gap: 24px;
-}
-
-.hero-map .hub-text {
   background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
-.hero-map .hub-text h2 {
-  font-size: 1.0625rem;
+.demo-chip:hover {
+  border-color: var(--ink-3);
+}
+
+.demo-chip[aria-pressed='true'] {
+  border-color: var(--thread);
+  background: var(--thread-soft);
+}
+
+.roundel.just-stitched .r-stitch {
+  animation: practise-stitch 560ms var(--ease-out) both;
+}
+
+@keyframes practise-stitch {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+.demo-pick {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 4px 6px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+.demo-readout {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.demo-meter {
+  display: grid;
+  grid-template-columns: 64px 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.demo-meter-name {
+  color: var(--ink-3);
+}
+
+.demo-meter strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-meter .stitch-bar span {
+  animation: run-grow 640ms var(--ease-out) both;
+}
+
+.demo-meter.is-proven .stitch-bar span {
+  background: var(--twill);
+}
+
+@keyframes run-grow {
+  from {
+    width: var(--p-from, 0%);
+  }
+}
+
+.demo-verdict {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.demo-verdict a {
+  color: var(--twill-ink);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+
+.check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+}
+
+.check-note {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
 }
 
 .section {
@@ -3826,8 +3938,7 @@ textarea {
     text-overflow: ellipsis;
   }
 
-  .map-wrap,
-  .hero-map .map-wrap {
+  .map-wrap {
     --spine-col: 48px;
     --node-width: 100%;
   }
@@ -3925,7 +4036,7 @@ textarea {
     padding: 32px 22px;
   }
 
-  /* Landing hero on a phone: headline, pitch and actions, then a compact excerpt of the map. */
+  /* Landing hero on a phone: headline, pitch and actions, then the readiness check. */
   .hero-inner {
     row-gap: 0;
     padding-top: 20px;
@@ -3957,19 +4068,36 @@ textarea {
     font-size: 0.9375rem;
   }
 
-  .hero-map {
+  .readiness-check {
     order: 4;
     margin-top: 28px;
-    padding: 14px 12px 4px;
+    padding: 20px 16px 18px;
+  }
+
+  /* The role picker gets its own full-width row, so "Site Reliability" never breaks inside a button. */
+  .check-roles {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .check-roles .segmented {
+    display: grid;
+    grid-template-columns: 0.8fr 0.8fr 1.4fr;
+  }
+
+  .check-roles .segmented button {
+    white-space: nowrap;
+    padding-inline: 6px;
+  }
+
+  .demo-meter {
+    grid-template-columns: 56px 60px minmax(0, 1fr);
   }
 
   .hero-note {
     order: 5;
-  }
-
-  .hero-map .stage:nth-child(n + 2),
-  .hero-map .stage-nodes > :nth-child(n + 5) {
-    display: none;
   }
 
   .top-actions .text-btn {
@@ -3995,6 +4123,11 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .roundel.just-stitched .r-stitch,
+  .demo-meter .stitch-bar span {
+    animation: none;
   }
 
   .node.is-next > .node-link::before,

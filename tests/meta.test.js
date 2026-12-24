@@ -14,11 +14,10 @@ function pngSize(path) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-test('canonical, og:url and the sitemap agree on the site address', () => {
+test('canonical and og:url name the site address (the build rewrites both per page)', () => {
   assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}"`));
   assert.equal(meta('property', 'og:url'), SITE);
-  const sitemap = readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8');
-  assert.match(sitemap, new RegExp(`<loc>${SITE}</loc>`));
+  assert.match(html, /<div id="app"><\/div>/, 'the build fills an empty app container');
 });
 
 test('the preview image exists at the size the tags declare', () => {

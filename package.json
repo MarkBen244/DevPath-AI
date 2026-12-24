@@ -5,6 +5,7 @@
   "description": "DevPath: a guided engineering learning roadmap with optional Supabase sync.",
   "scripts": {
     "start": "node scripts/serve.js",
+    "build": "node scripts/build.mjs",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:functions": "npx --yes deno test --no-lock --node-modules-dir=none --allow-net --allow-env supabase/functions/_shared/",
     "check:functions": "npx --yes deno check --no-lock --node-modules-dir=none supabase/functions/roadmap-advisor/index.ts supabase/functions/delete-account/index.ts supabase/functions/_shared/llm_test.ts",

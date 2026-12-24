@@ -15,11 +15,8 @@ export function safeHttpUrl(value) {
   }
 }
 
-export const techHref = (name) => `#tech/${encodeURIComponent(name)}`;
-export const projectHref = (id) => `#project/${encodeURIComponent(id)}`;
-export const careerHref = (id) => `#career/${encodeURIComponent(id)}`;
-/** A technology's position on the roadmap map. */
-export const mapHref = (id) => `#roadmap/${encodeURIComponent(id)}`;
+// Page URLs live in routes.js; re-exported here so views keep one import for building HTML.
+export { careerHref, mapHref, pageHref, projectHref, techHref } from './routes.js';
 
 const EXTERNAL_ICON =
   '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';

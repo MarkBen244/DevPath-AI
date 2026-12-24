@@ -1,6 +1,6 @@
 // Career paths, a single career, and role readiness.
 import { careers, projects } from '../data.js';
-import { careerHref, esc, techHref } from '../lib/html.js';
+import { careerHref, esc, pageHref, techHref } from '../lib/html.js';
 import { roleReadiness } from '../lib/progress.js';
 import * as store from '../store.js';
 import { sashStrip } from './learning.js';
@@ -55,7 +55,7 @@ export function careerPage(careerId) {
   const result = roleReadiness(progress, projects, career);
   const related = projects.filter((project) => career.projects.includes(project.id));
   const isTarget = profile.targetCareer === career.id;
-  return frame(`<div class="content">${backLink('#careers', 'All career paths')}
+  return frame(`<div class="content">${backLink(pageHref('careers'), 'All career paths')}
     ${pageHeader(
       esc(career.title),
       esc(career.summary),
@@ -70,7 +70,7 @@ export function careerPage(careerId) {
         <ul class="plain-list">${career.responsibilities.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
         <h3 class="sub-head">Where it can lead</h3><p>${esc(career.progression)}</p></section>
     </div>
-    <section class="section-block" aria-labelledby="projects-title"><div class="panel-head"><h2 id="projects-title">Projects that prove these skills</h2><a class="quiet-link" href="#projects">All projects${icon('arrow', 16)}</a></div>
+    <section class="section-block" aria-labelledby="projects-title"><div class="panel-head"><h2 id="projects-title">Projects that prove these skills</h2><a class="quiet-link" href="${pageHref('projects')}">All projects${icon('arrow', 16)}</a></div>
       <div class="project-grid">${related.map((project) => projectCard(project, progress)).join('')}</div></section>
   </div>`);
 }

@@ -1,23 +1,11 @@
 import { careers, stages, technologies } from '../data.js';
-import { careerHref, esc } from '../lib/html.js';
+import { careerHref, esc, pageHref } from '../lib/html.js';
 import { normalizeProgress } from '../lib/progress.js';
 import { cloud } from '../sync.js';
 import { brand } from './layout.js';
-import { curriculumStats, roadmapMap } from './map.js';
+import { curriculumStats } from './map.js';
 import { icon, roundel } from './patch.js';
-
-/** Synthetic progress for the preview map. Labelled as an example wherever it is shown. */
-const SAMPLE = normalizeProgress({
-  skills: {
-    'Computer systems': { status: 'demonstrated', evidence: '' },
-    Linux: { status: 'demonstrated', evidence: 'https://example.com/linux-server' },
-    'Command line': { status: 'practising' },
-    'Terminal editors': { status: 'learning' },
-    'Git & GitHub': { status: 'demonstrated', evidence: 'https://example.com/repo' },
-    Networking: { status: 'practising' },
-    SSH: { status: 'exploring' },
-  },
-});
+import { readinessCheck } from './readiness-check.js';
 
 export function landing() {
   const stats = curriculumStats(normalizeProgress({}));
@@ -29,13 +17,10 @@ export function landing() {
       .slice(0, 4)
       .map((tech) => esc(tech.name))
       .join(', ');
-  const progressCopy = cloud
-    ? 'Your progress is saved in this browser. Create an account to keep it in sync across devices.'
-    : 'Your progress is saved in this browser.';
   return `<div class="shell">
-  <header class="topbar"><div class="topbar-inner">${brand}
+  <header class="topbar"><div class="topbar-inner">${brand()}
     <nav class="top-links" aria-label="Site">
-      <a class="text-link" href="#roadmap">Roadmap</a>
+      <a class="text-link" href="${pageHref('roadmap')}">Roadmap</a>
       <button class="text-link" data-action="scroll-to" data-target="how">How it works</button>
       <button class="text-link" data-action="scroll-to" data-target="tiers">What to learn</button>
     </nav>
@@ -48,17 +33,14 @@ export function landing() {
     <section class="hero"><div class="hero-inner">
       <div class="hero-copy">
         <h1>Earn every skill on the way to DevOps.</h1>
-        <p class="hero-lede">DevPath maps ${stats.total} technologies across ${stats.stages} stages, from Linux to Kubernetes. It shows what’s a must-have, what’s good to have and what’s optional, and it only counts a skill once you can prove it.</p>
+        <p class="hero-lede">A free roadmap from Linux to Kubernetes that only counts a skill once you can prove it. ${stats.total} technologies in ${stats.stages} stages, sorted into must-have, good to have and optional.</p>
         <div class="button-row">
-          <button class="primary-btn btn-lg on-dark" data-action="auth">Start learning${icon('arrow', 18)}</button>
-          <a class="outline-btn btn-lg on-dark" href="#roadmap">Explore the roadmap</a>
+          <a class="primary-btn btn-lg on-dark" href="${pageHref('roadmap')}">Explore the roadmap${icon('arrow', 18)}</a>
+          <button class="outline-btn btn-lg on-dark" data-action="auth" data-mode="sign_up">${cloud ? 'Create a free account' : 'Start learning'}</button>
         </div>
-        <p class="hero-note">Made for students and beginners. ${progressCopy}</p>
+        <p class="hero-note">For students and beginners heading into DevOps, Cloud or SRE roles. Not a course: DevPath points you to official docs and keeps track of the proof you build.</p>
       </div>
-      <figure class="hero-map">
-        <figcaption><span class="sample-tag">Example progress</span>The start of the roadmap, as a learner a few weeks in might see it.</figcaption>
-        ${roadmapMap(SAMPLE, ['core', 'recommended', 'optional'], { only: [0, 1], label: 'Example: first two roadmap stages' })}
-      </figure>
+      ${readinessCheck()}
     </div></section>
 
     <section class="section" id="how" aria-labelledby="how-title">
@@ -96,5 +78,5 @@ export function landing() {
 
 /** Shown while Supabase finishes an email-confirmation sign-in. */
 export function authCallback() {
-  return `<div class="shell"><header class="topbar"><div class="topbar-inner">${brand}</div></header><main class="section"><h1 class="callback-title">Finishing sign-in…</h1><p class="section-intro">Hold on while we confirm your account and load your progress.</p></main></div>`;
+  return `<div class="shell"><header class="topbar"><div class="topbar-inner">${brand()}</div></header><main class="section"><h1 class="callback-title">Finishing sign-in…</h1><p class="section-intro">Hold on while we confirm your account and load your progress.</p></main></div>`;
 }

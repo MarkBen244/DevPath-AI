@@ -1,6 +1,6 @@
 // "My progress" page, including reset and account deletion.
 import { careers, projects, stages, technologies } from '../data.js';
-import { careerHref, esc, techHref } from '../lib/html.js';
+import { careerHref, esc, pageHref, techHref } from '../lib/html.js';
 import { roleReadiness, skillStatus } from '../lib/progress.js';
 import * as store from '../store.js';
 import { readinessLine } from './careers.js';
@@ -44,7 +44,7 @@ export function progressPage() {
   return frame(`<div class="content">
     ${pageHeader('My progress', `${demonstrated} of ${technologies.length} technologies demonstrated, including ${stats.coreDone} of ${stats.coreTotal} must-haves. A Demonstrated status is your own assessment; readiness also checks for evidence.`, `<span class="panel-note">${storageLabel()}</span>`)}
     <div class="panel progress-panel">${stageBlocks}</div>
-    <div class="panel-head section-block"><h2>Readiness by role</h2><a class="quiet-link" href="#readiness">All roles${icon('arrow', 16)}</a></div>
+    <div class="panel-head section-block"><h2>Readiness by role</h2><a class="quiet-link" href="${pageHref('readiness')}">All roles${icon('arrow', 16)}</a></div>
     <div class="career-grid">${careerCards}</div>
     ${account}
   </div>`);
