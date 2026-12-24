@@ -190,7 +190,16 @@ main h1[tabindex='-1']:focus,
 }
 
 .noscript {
-  padding: 24px;
+  max-width: 64ch;
+  margin: 0 auto;
+  padding: 48px 24px;
+  line-height: 1.6;
+}
+
+.noscript h1 {
+  margin-bottom: 12px;
+  font-size: 1.75rem;
+  line-height: 1.15;
 }
 
 .muted {
